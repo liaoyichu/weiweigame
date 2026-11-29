@@ -2979,10 +2979,10 @@ if (!THREE.GLTFLoader) {
     const runwayEdgeLineOffset = runwayHalfW - 4;
 
     // Two airfields share the map: the main coastal international airport at origin
-    // and a full secondary regional airport with its own runway, apron, terminal, tower and hangars.
+    // and a full regional airport right behind the CBD city with its own runway, apron, terminal, tower, hangars and approach lights.
     const airports = [
       { x: 0, z: 0, length: runwayLength, width: runwayWidth },
-      { x: -17500, z: 16500, length: 6400, width: 120 }
+      { x: 1000, z: -23200, length: 5600, width: 120 }
     ];
 
     function airportFootprintFactor(x, z) {
@@ -3235,7 +3235,8 @@ if (!THREE.GLTFLoader) {
       const airportFactor = airportFootprintFactor(x, z);
       if (airportFactor >= 1.35) return cbdGraded;
       const airportBlend = THREE.MathUtils.clamp((1.35 - airportFactor) / 0.35, 0, 1);
-      return THREE.MathUtils.lerp(-1.25, cbdGraded, airportBlend);
+      const airportFloorY = z < BAY_WATER_EDGE_Z ? -0.45 : -1.2;
+      return THREE.MathUtils.lerp(cbdGraded, airportFloorY, airportBlend);
     }
 
     function waterLevelAt(x, z) {
@@ -3243,6 +3244,7 @@ if (!THREE.GLTFLoader) {
     }
 
     function isOverWater(x, z) {
+      if (isInsideAirport(x, z, 280)) return false;
       if (z < BAY_WATER_EDGE_Z) return terrainHeightAt(x, z) < BAY_WATER_LEVEL + 0.1;
       return !isLandArea(x, z);
     }
@@ -3756,7 +3758,8 @@ if (!THREE.GLTFLoader) {
     const mountainBounds = [];
     for (let i = 0; i < mountainCount; i++) {
       const x = -33000 + i * 1650 + (Math.random() - 0.5) * 2400;
-      const z = -27500 - Math.random() * 9500;
+      const inSecondAirportCorridor = Math.abs(x - 1000) < 6200;
+      const z = (inSecondAirportCorridor ? -33500 : -28000) - Math.random() * 9000;
       const height = 1800 + Math.random() * 3800;
       const width = 4600 + Math.random() * 4800;
       const depth = width * (0.85 + Math.random() * 0.35);
@@ -4035,9 +4038,10 @@ if (!THREE.GLTFLoader) {
       const len = maxX - minX;
       if (len > 800) addRoadStrip((minX + maxX) * 0.5, sz, 165, len, Math.PI / 2);
     }
-    // Airport Connector Road to CBD
+    // Airport Connector Road to CBD (both main airport and second airport behind CBD)
     addRoadStrip(2600, -7900, 180, 4600, 0);
     addRoadStrip(-2600, -6800, 170, 6800, 0);
+    addRoadStrip(800, -20300, 175, 1100, 0);
     // Coastal Scenic Boulevard
     for (let z = -12400; z < 10800; z += 500) {
       const zNext = z + 500;
@@ -5152,6 +5156,25 @@ if (!THREE.GLTFLoader) {
       edgeLights.instanceMatrix.needsUpdate = true;
       edgeLights.frustumCulled = false;
       group.add(edgeLights);
+
+      const secAppLights = new THREE.InstancedMesh(new THREE.SphereGeometry(1.7, 8, 8), airfieldLightMat, 36);
+      let sali = 0;
+      for (const endZ of [halfL + 70, -halfL - 70]) {
+        const sign = endZ > 0 ? 1 : -1;
+        for (let i = 0; i < 6; i++) {
+          const z = endZ + sign * i * 75;
+          for (const sx of [-1, 0, 1]) {
+            instanceDummy.position.set(sx * 16, 1.4, z);
+            instanceDummy.scale.set(1, 1, 1);
+            instanceDummy.rotation.set(0, 0, 0);
+            instanceDummy.updateMatrix();
+            secAppLights.setMatrixAt(sali++, instanceDummy.matrix);
+          }
+        }
+      }
+      secAppLights.instanceMatrix.needsUpdate = true;
+      secAppLights.frustumCulled = false;
+      group.add(secAppLights);
 
       const terminal = new THREE.Mesh(new THREE.BoxGeometry(140, 44, 520), terminalSpineMat);
       terminal.position.set(-(halfW + 250), 22, 0);

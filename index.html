@@ -8496,7 +8496,8 @@ window.startGame();
             const hardDescent = overWater
               ? ((!flaredTouchdown && verticalSpeed < -20) || (gearDown && verticalSpeed < -12))
               : ((!flaredTouchdown && verticalSpeed < -18 && !hasSurvivableAccident) || (!gearDown && !flaredTouchdown && verticalSpeed < -9));
-            const shouldCrashOnSurface = forcedDive || touchTooFast || hardDescent || unsafeRoll || unsafePitch;
+            const noGearOnLand = !overWater && !gearDown;
+            const shouldCrashOnSurface = forcedDive || noGearOnLand || touchTooFast || hardDescent || unsafeRoll || unsafePitch;
 
             if (shouldCrashOnSurface) {
               if (overWater) {
@@ -8508,13 +8509,15 @@ window.startGame();
                   craterAt: { x: planeGroup.position.x, z: planeGroup.position.z }
                 });
               } else {
-                const accidentReason = accidentState.type === 'wing'
-                  ? '机翼断裂，飞机坠毁了'
-                  : accidentState.type === 'engine'
-                    ? '发动机起火，飞机坠毁了'
-                    : accidentState.type === 'nosegear'
-                      ? '前起落架断裂，机头栽地解体！'
-                      : (!gearDown ? '未放起落架且速度过快，着陆解体！' : '');
+                const accidentReason = !gearDown
+                  ? '未放起落架，不能降落！机腹触地坠毁，请按 O 放起落架'
+                  : accidentState.type === 'wing'
+                    ? '机翼断裂，飞机坠毁了'
+                    : accidentState.type === 'engine'
+                      ? '发动机起火，飞机坠毁了'
+                      : accidentState.type === 'nosegear'
+                        ? '前起落架断裂，机头栽地解体！'
+                        : '';
                 triggerCrash(
                   accidentReason || (onRunway ? '硬着陆坠毁，飞机解体了' : '撞向地面，飞机解体了'),
                   null,
@@ -8719,9 +8722,9 @@ window.startGame();
             const requestingPower = keys.has('KeyW') || thrActive || throttleInput > 1.0;
             if (airborne) {
               if (isFlaring) {
-                landingState = gearState.deploy >= 0.45 ? '拉平姿态 · 准备跑道接地' : '拉平中 · 未放起落架将机腹迫降';
+                landingState = gearState.deploy >= 0.45 ? '拉平姿态 · 准备跑道接地' : '未放起落架！不能降落，请先按 O 放起落架';
               } else if (isGliding) {
-                landingState = gearState.deploy >= 0.45 ? '五边滑翔进近 · 拉起机头接地' : '滑翔进近 · 按O放起落架，拉起接地';
+                landingState = gearState.deploy >= 0.45 ? '五边滑翔进近 · 拉起机头接地' : '未放起落架！请按 O 放起落架再降落';
               } else {
                 landingState = '跑道低空通场';
               }
@@ -8770,9 +8773,9 @@ window.startGame();
             const requestingPower = keys.has('KeyW') || thrActive || throttleInput > 1.0;
             if (airborne) {
               if (isFlaring) {
-                landingState = '野外拉平姿态 · 准备接地';
+                landingState = gearState.deploy >= 0.45 ? '野外拉平姿态 · 准备接地' : '未放起落架！不能降落，请先按 O 放起落架';
               } else if (isGliding) {
-                landingState = gearState.deploy >= 0.45 ? '滑翔进近 · 拉起机头可野外迫降' : '滑翔进近 · 按O放起落架或拉起机腹迫降';
+                landingState = gearState.deploy >= 0.45 ? '滑翔进近 · 拉起机头可野外迫降' : '未放起落架！请按 O 放起落架再降落';
               } else {
                 landingState = '低空飞行中';
               }

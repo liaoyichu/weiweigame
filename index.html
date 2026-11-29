@@ -7951,11 +7951,24 @@ window.startGame();
 
       if (accidentState.type === 'engine') {
         updateEngineFire(dt);
-        // Engine fire limits available thrust while the aircraft descends toward an emergency landing.
-        if (throttleInput > 1.45) throttleInput = Math.max(1.45, throttleInput - dt * 1.4);
-        speed *= Math.max(0, 1 - dt * 0.22);
-        // No mid-air explosion: the burning aircraft keeps losing height until it hits the ground.
-        planeGroup.position.y -= (18 + accidentState.timer * 12) * dt;
+        // Remaining engine(s) cap max thrust while keeping enough power to cruise safely at low altitude (~75 HUD) over land or water.
+        if (throttleInput > 1.55) {
+          throttleInput = Math.max(1.55, throttleInput - dt * 1.4);
+          targetThrottle = Math.min(targetThrottle, throttleInput);
+        }
+        const safeLandFloor = Math.max(terrainHeightAt(planeGroup.position.x, planeGroup.position.z) + 2.2, 7.5);
+        if (throttleInput > 0.35 && joyY <= 0.12 && (airborne || speed > 0.85)) {
+          airborne = true;
+          if (planeGroup.position.y > safeLandFloor + 0.5) {
+            const sink = Math.min(12, (planeGroup.position.y - safeLandFloor) * 0.65);
+            planeGroup.position.y = Math.max(safeLandFloor, planeGroup.position.y - sink * dt);
+          } else {
+            planeGroup.position.y = THREE.MathUtils.lerp(planeGroup.position.y, safeLandFloor, Math.min(1, dt * 4.5));
+          }
+          pitch = THREE.MathUtils.lerp(pitch, 0, Math.min(1, dt * 3.0));
+        } else if (throttleInput > 0.08 && throttleInput <= 0.35) {
+          planeGroup.position.y -= 9.5 * dt;
+        }
       } else if (accidentState.type === 'wing') {
         smokePuffTimer -= dt;
         if (smokePuffTimer <= 0) {
@@ -8238,7 +8251,7 @@ window.startGame();
         const heightAboveSurface = Math.max(0, planeGroup.position.y - groundMinY);
         const inFlight = airborne;
         const idleThrottle = throttleInput <= 0.08;
-        const hasEngineFailure = accidentState.type === 'engine' || accidentState.type === 'wing';
+        const hasEngineFailure = accidentState.type === 'wing';
         const isGliding = inFlight && idleThrottle && !forcedDive && !hasEngineFailure;
         const isFlaring = inFlight && throttleInput <= 0.45 && heightAboveSurface <= 32 && (pitchInputUp > 0.06 || pitch < -0.05) && !forcedDive;
 
@@ -8317,6 +8330,9 @@ window.startGame();
           let lift = -0.78 + speed * 0.48;
           if (isFlaring) {
             lift = Math.max(lift, -0.09);
+          } else if (accidentState.type === 'engine' && throttleInput > 0.35 && joyY <= 0.12 && (airborne || speed > 0.85)) {
+            const engineCruiseY = Math.max(groundMinY + 2.0, 7.5);
+            lift = THREE.MathUtils.clamp((engineCruiseY - planeGroup.position.y) * 0.25, -0.30, 0.45);
           } else if (nearGround && !overWater) {
             if (takeoffAssist) {
               lift += 0.95;

@@ -2978,12 +2978,11 @@ if (!THREE.GLTFLoader) {
     const runwayHalfL = runwayLength * 0.5;
     const runwayEdgeLineOffset = runwayHalfW - 4;
 
-    // Three airfields share the map. The first one is fully built out with terminal traffic;
-    // the other two get their own runway, apron, terminal, tower and hangars.
+    // Two airfields share the map: the main coastal international airport at origin
+    // and a full secondary regional airport with its own runway, apron, terminal, tower and hangars.
     const airports = [
       { x: 0, z: 0, length: runwayLength, width: runwayWidth },
-      { x: -17500, z: 16500, length: 6400, width: 120 },
-      { x: 2600, z: 26500, length: 5800, width: 112 }
+      { x: -17500, z: 16500, length: 6400, width: 120 }
     ];
 
     function airportFootprintFactor(x, z) {
@@ -4122,6 +4121,12 @@ if (!THREE.GLTFLoader) {
       canvas.width = size;
       canvas.height = size;
       const ctx = canvas.getContext('2d');
+      const emitCanvas = document.createElement('canvas');
+      emitCanvas.width = size;
+      emitCanvas.height = size;
+      const ectx = emitCanvas.getContext('2d');
+      ectx.fillStyle = '#000000';
+      ectx.fillRect(0, 0, size, size);
 
       if (kind === 'glass') {
         const bgGrad = ctx.createLinearGradient(0, 0, size, size);
@@ -4148,6 +4153,10 @@ if (!THREE.GLTFLoader) {
               ctx.fillRect(x + 3, y + 4, cw - 6, ch - 9);
               ctx.fillStyle = 'rgba(220, 240, 255, 0.18)';
               ctx.fillRect(x + 4, y + 5, cw * 0.25, ch - 11);
+              if (rnd < 0.52) {
+                ectx.fillStyle = rnd < 0.18 ? '#ffd36e' : (rnd < 0.34 ? '#ffe9ba' : (rnd < 0.44 ? '#ffac47' : '#a8deff'));
+                ectx.fillRect(x + 3, y + 4, cw - 6, ch - 9);
+              }
             }
           }
           // Floor spandrel beam
@@ -4169,9 +4178,13 @@ if (!THREE.GLTFLoader) {
           for (let c = 0; c < cols; c++) {
             const x = c * cw;
             const y = r * ch;
-            const lit = Math.random() < 0.2;
-            ctx.fillStyle = lit ? '#edd196' : '#2c3d4f';
+            const rnd = Math.random();
+            ctx.fillStyle = rnd < 0.2 ? '#edd196' : '#2c3d4f';
             ctx.fillRect(x + 9, y + 8, cw - 18, ch - 14);
+            if (rnd < 0.46) {
+              ectx.fillStyle = rnd < 0.2 ? '#ffd278' : (rnd < 0.35 ? '#ffe7b0' : '#ffb854');
+              ectx.fillRect(x + 9, y + 8, cw - 18, ch - 14);
+            }
             ctx.fillStyle = '#b4ab9d';
             ctx.fillRect(x + 7, y + ch - 7, cw - 14, 3);
           }
@@ -4189,9 +4202,14 @@ if (!THREE.GLTFLoader) {
           for (let c = 0; c < cols; c++) {
             const x = c * cw;
             const y = r * ch;
+            const rnd = Math.random();
             // Balcony recess + sliding glass
-            ctx.fillStyle = Math.random() < 0.24 ? '#f4d58d' : '#4a6b82';
+            ctx.fillStyle = rnd < 0.24 ? '#f4d58d' : '#4a6b82';
             ctx.fillRect(x + 8, y + 6, cw - 16, ch * 0.62);
+            if (rnd < 0.52) {
+              ectx.fillStyle = rnd < 0.24 ? '#ffd173' : '#ffe6a8';
+              ectx.fillRect(x + 8, y + 6, cw - 16, ch * 0.62);
+            }
             // Balcony railing
             ctx.fillStyle = '#d4cab9';
             ctx.fillRect(x + 5, y + ch * 0.68, cw - 10, ch * 0.22);
@@ -4210,8 +4228,13 @@ if (!THREE.GLTFLoader) {
           for (let c = 0; c < cols; c++) {
             const x = c * cw;
             const y = r * ch;
-            ctx.fillStyle = Math.random() < 0.22 ? '#f0cf88' : '#3a4a58';
+            const rnd = Math.random();
+            ctx.fillStyle = rnd < 0.22 ? '#f0cf88' : '#3a4a58';
             ctx.fillRect(x + 10, y + 10, cw - 20, ch - 20);
+            if (rnd < 0.5) {
+              ectx.fillStyle = rnd < 0.25 ? '#ffd272' : (rnd < 0.38 ? '#ffe5a3' : '#ffb856');
+              ectx.fillRect(x + 10, y + 10, cw - 20, ch - 20);
+            }
             ctx.fillStyle = '#b2a696';
             ctx.fillRect(x + 8, y + ch - 10, cw - 16, 4);
           }
@@ -4224,7 +4247,12 @@ if (!THREE.GLTFLoader) {
       texture.wrapS = THREE.RepeatWrapping;
       texture.wrapT = THREE.RepeatWrapping;
       texture.encoding = THREE.sRGBEncoding;
-      return texture;
+
+      const emissiveMap = new THREE.CanvasTexture(emitCanvas);
+      emissiveMap.wrapS = THREE.RepeatWrapping;
+      emissiveMap.wrapT = THREE.RepeatWrapping;
+      emissiveMap.encoding = THREE.sRGBEncoding;
+      return { map: texture, emissiveMap };
     }
 
     function createTiledBoxGeo(repX, repY) {
@@ -4241,23 +4269,40 @@ if (!THREE.GLTFLoader) {
       return geo;
     }
 
+    const glassArchTex = makeArchitecturalTexture('glass');
+    const stoneArchTex = makeArchitecturalTexture('stone');
+    const resortArchTex = makeArchitecturalTexture('resort');
+    const apartmentArchTex = makeArchitecturalTexture('apartment');
+
     const glassTowerMat = new THREE.MeshStandardMaterial({
-      map: makeArchitecturalTexture('glass'),
+      map: glassArchTex.map,
+      emissive: new THREE.Color(0xffffff),
+      emissiveMap: glassArchTex.emissiveMap,
+      emissiveIntensity: 0,
       roughness: 0.26,
       metalness: 0.42
     });
     const stoneTowerMat = new THREE.MeshStandardMaterial({
-      map: makeArchitecturalTexture('stone'),
+      map: stoneArchTex.map,
+      emissive: new THREE.Color(0xffffff),
+      emissiveMap: stoneArchTex.emissiveMap,
+      emissiveIntensity: 0,
       roughness: 0.68,
       metalness: 0.08
     });
     const resortFacadeMat = new THREE.MeshStandardMaterial({
-      map: makeArchitecturalTexture('resort'),
+      map: resortArchTex.map,
+      emissive: new THREE.Color(0xffffff),
+      emissiveMap: resortArchTex.emissiveMap,
+      emissiveIntensity: 0,
       roughness: 0.66,
       metalness: 0.06
     });
     const apartmentMat = new THREE.MeshStandardMaterial({
-      map: makeArchitecturalTexture('apartment'),
+      map: apartmentArchTex.map,
+      emissive: new THREE.Color(0xffffff),
+      emissiveMap: apartmentArchTex.emissiveMap,
+      emissiveIntensity: 0,
       roughness: 0.76,
       metalness: 0.05
     });
@@ -4943,7 +4988,15 @@ if (!THREE.GLTFLoader) {
 
     // ===== Detailed Airport infrastructure =====
     const terminalSpineMat = new THREE.MeshStandardMaterial({ color: 0xd0d7de, roughness: 0.62, metalness: 0.14 });
-    const terminalGlassMat = new THREE.MeshStandardMaterial({ color: 0x5c90b5, roughness: 0.22, metalness: 0.45, transparent: true, opacity: 0.88 });
+    const terminalGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x5c90b5,
+      emissive: new THREE.Color(0x7ac4f0),
+      emissiveIntensity: 0,
+      roughness: 0.22,
+      metalness: 0.45,
+      transparent: true,
+      opacity: 0.88
+    });
     const terminalRoofMat = new THREE.MeshStandardMaterial({ color: 0x456078, roughness: 0.55, metalness: 0.25 });
     const hangarMat = new THREE.MeshStandardMaterial({ color: 0x7e8a96, roughness: 0.68, metalness: 0.18 });
 
@@ -5141,7 +5194,6 @@ if (!THREE.GLTFLoader) {
     }
 
     buildAirfield(airports[1]);
-    buildAirfield(airports[2]);
 
     function makeRunwayNumberTexture(text) {
       const c = document.createElement('canvas');
@@ -5542,11 +5594,18 @@ if (!THREE.GLTFLoader) {
       cloudMat.color.copy(cloudDay).lerp(cloudStorm, w.overcast);
       cloudMat.opacity = w.cloudOpacity;
 
-      // City streetlights, runway approach/edge lights, and aircraft night landing light
+      // City streetlights, illuminated building windows, runway approach/edge lights, and aircraft night landing light
       const lightGlow = Math.max(nightMix, twilightBand * 0.65, w.overcast * 0.55);
+      const buildingGlow = Math.max(nightMix, twilightBand * 0.55, w.overcast * 0.16);
+      glassTowerMat.emissiveIntensity = buildingGlow * 1.65;
+      stoneTowerMat.emissiveIntensity = buildingGlow * 1.45;
+      resortFacadeMat.emissiveIntensity = buildingGlow * 1.50;
+      apartmentMat.emissiveIntensity = buildingGlow * 1.45;
+      terminalGlassMat.emissiveIntensity = buildingGlow * 0.78;
       bulbMat.emissiveIntensity = 0.3 + lightGlow * 2.4;
       appLightMat.color.setHex(0xffd288).multiplyScalar(0.55 + lightGlow * 0.75);
       runwayEdgeLightMat.color.setHex(0xffe7aa).multiplyScalar(0.45 + lightGlow * 0.85);
+      airfieldLightMat.color.setHex(0xffe7aa).multiplyScalar(0.55 + lightGlow * 0.95);
       noseLight.intensity = lightGlow * 1.9;
 
       // Rain / Snow / Dense fog visibility (supports combining up to 2 weather layers)
@@ -8439,6 +8498,40 @@ window.startGame();
           }
         }
 
+        // Rainy / snowy weather takeoff wake mist sprayed from the tail & engines
+        const activeWeatherEnv = envState.combined || getCombinedWeather(envState.weathers);
+        const wetOrSnowy = activeWeatherEnv.rain > 0.01 || activeWeatherEnv.snow > 0.01 || activeWeatherEnv.hasSnow;
+        if (!crashState.active && wetOrSnowy && speed > 0.42 && planeGroup.position.y < 145 && (targetThrottle > 0.35 || speed > 0.65)) {
+          const isSnowMist = activeWeatherEnv.snow > 0.01 || activeWeatherEnv.hasSnow;
+          const burstChance = Math.min(1.0, dt * (34 + speed * 24));
+          if (Math.random() < burstChance) {
+            const puffs = speed > 0.85 ? 3 : 2;
+            for (let p = 0; p < puffs; p++) {
+              const tailPt = new THREE.Vector3((Math.random() - 0.5) * 4.4, 0.7 + Math.random() * 1.6, 11.5 + Math.random() * 2.6);
+              planeGroup.localToWorld(tailPt);
+              const backVel = new THREE.Vector3(
+                (Math.random() - 0.5) * 7.5,
+                1.4 + Math.random() * 2.6,
+                8 + speed * 5.5
+              ).applyQuaternion(planeGroup.quaternion);
+              spawnFxSprite({
+                origin: tailPt,
+                map: fxSmokeTex,
+                colorStart: isSnowMist ? 0xffffff : 0xeef6ff,
+                colorEnd: isSnowMist ? 0xe2eef9 : 0xc4d8ea,
+                scale: isSnowMist ? 3.8 : 3.4,
+                endScale: (isSnowMist ? 13.8 : 12.6) + Math.random() * 4.8,
+                maxAge: (isSnowMist ? 1.05 : 0.95) + Math.random() * 0.45,
+                opacity: isSnowMist ? 0.68 : 0.62,
+                fadeIn: false,
+                velocity: backVel,
+                drift: 0.90,
+                riseAccel: 2.2
+              });
+            }
+          }
+        }
+
         if (crashState.active) {
           verticalSpeed = 0;
         } else if (nearGround) {
@@ -8901,6 +8994,16 @@ window.startGame();
       },
       airports() {
         return airports.map((a) => ({ x: a.x, z: a.z, length: a.length, width: a.width }));
+      },
+      envEffects() {
+        return {
+          glassEmit: Number(glassTowerMat.emissiveIntensity.toFixed(2)),
+          stoneEmit: Number(stoneTowerMat.emissiveIntensity.toFixed(2)),
+          resortEmit: Number(resortFacadeMat.emissiveIntensity.toFixed(2)),
+          apartmentEmit: Number(apartmentMat.emissiveIntensity.toFixed(2)),
+          terminalEmit: Number(terminalGlassMat.emissiveIntensity.toFixed(2)),
+          fxBursts: crashExplosionBursts.length
+        };
       },
       cameraMode() {
         return CAMERA_MODES[cameraModeIndex].key;

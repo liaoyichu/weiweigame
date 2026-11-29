@@ -1071,6 +1071,8 @@ console.error('[PlaneGame] Global error:', e.error);
     planeGroup.add(noseLight);
     const planeVisual = new THREE.Group();
     planeGroup.add(planeVisual);
+    const wingReplacementGroup = new THREE.Group();
+    planeGroup.add(wingReplacementGroup);
     let propRoot = null;
     let planeModelSource = 'procedural';
 
@@ -2884,6 +2886,7 @@ function loadPlaneTemplate(config, onProgress) {
       planeVisual.scale.set(1, 1, 1);
       planeVisual.rotation.set(0, 0, 0);
       propRoot = null;
+      restoreWingMeshes();
       cockpitAnchor = null;
       const fallbackRoot = new THREE.Group();
       (config.fallbackBuilder || buildProceduralAn225)(fallbackRoot);
@@ -7073,11 +7076,21 @@ window.startGame();
       return false;
     }
 
+    function disposeDebrisObject(obj) {
+      if (!obj) return;
+      obj.traverse((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.userData && child.userData.disposeMaterial && child.material) {
+          child.material.dispose();
+        }
+      });
+    }
+
     function clearCrashDebris() {
       while (crashDebrisGroup.children.length) {
         const piece = crashDebrisGroup.children[0];
         crashDebrisGroup.remove(piece);
-        if (piece.geometry) piece.geometry.dispose();
+        disposeDebrisObject(piece);
       }
       crashDebris.length = 0;
     }
@@ -7323,7 +7336,7 @@ window.startGame();
       while (crashDebris.length > MAX_DEBRIS) {
         const oldest = crashDebris.shift();
         crashDebrisGroup.remove(oldest.mesh);
-        if (oldest.mesh.geometry) oldest.mesh.geometry.dispose();
+        disposeDebrisObject(oldest.mesh);
       }
     }
 
@@ -7860,7 +7873,7 @@ window.startGame();
           part.spin.multiplyScalar(Math.max(0, 1 - dt * 1.4));
           if (pos.y < surfaceY - 240) {
             crashDebrisGroup.remove(part.mesh);
-            if (part.mesh.geometry) part.mesh.geometry.dispose();
+            disposeDebrisObject(part.mesh);
             crashDebris.splice(i, 1);
           }
           continue;
@@ -8041,6 +8054,7 @@ window.startGame();
       crashState.restartReady = false;
       crashState.focus.set(0, 0, 0);
       crashState.overWater = false;
+      crashState.breakupView = false;
       crashState.sinking = false;
       crashState.sinkSpeed = 0;
       crashFx.flash = 0;
@@ -8208,28 +8222,296 @@ window.startGame();
       }
     }
 
-    // Hide every mesh outboard of the wing root on one side so the wing really
-    // disappears from the aircraft model instead of only shedding debris.
+    let lastDetachedWingData = null;
+    const splitBulkheadMat = new THREE.MeshStandardMaterial({
+      color: 0x2a2f36,
+      roughness: 0.85,
+      metalness: 0.25,
+      side: THREE.DoubleSide
+    });
+
+    function clipTriangleListHalfSpace(tris, axis, cutVal, keepGreater) {
+      const out = [];
+      const sign = keepGreater ? 1 : -1;
+      for (let i = 0; i < tris.length; i++) {
+        const tri = tris[i];
+        const d0 = (tri[0].p[axis] - cutVal) * sign;
+        const d1 = (tri[1].p[axis] - cutVal) * sign;
+        const d2 = (tri[2].p[axis] - cutVal) * sign;
+        if (d0 >= -1e-5 && d1 >= -1e-5 && d2 >= -1e-5) {
+          out.push(tri);
+          continue;
+        }
+        if (d0 <= 1e-5 && d1 <= 1e-5 && d2 <= 1e-5) continue;
+
+        const poly = [];
+        const ds = [d0, d1, d2];
+        for (let k = 0; k < 3; k++) {
+          const curr = tri[k];
+          const next = tri[(k + 1) % 3];
+          const dc = ds[k];
+          const dn = ds[(k + 1) % 3];
+          const currIn = dc >= -1e-5;
+          const nextIn = dn >= -1e-5;
+          if (currIn) poly.push(curr);
+          if (currIn !== nextIn) {
+            const denom = dc - dn;
+            const t = Math.abs(denom) < 1e-8 ? 0.5 : THREE.MathUtils.clamp(dc / denom, 0, 1);
+            const nx = curr.n[0] + (next.n[0] - curr.n[0]) * t;
+            const ny = curr.n[1] + (next.n[1] - curr.n[1]) * t;
+            const nz = curr.n[2] + (next.n[2] - curr.n[2]) * t;
+            const nLen = Math.hypot(nx, ny, nz) || 1;
+            poly.push({
+              p: [
+                curr.p[0] + (next.p[0] - curr.p[0]) * t,
+                curr.p[1] + (next.p[1] - curr.p[1]) * t,
+                curr.p[2] + (next.p[2] - curr.p[2]) * t
+              ],
+              n: [nx / nLen, ny / nLen, nz / nLen],
+              u: [
+                curr.u[0] + (next.u[0] - curr.u[0]) * t,
+                curr.u[1] + (next.u[1] - curr.u[1]) * t
+              ]
+            });
+          }
+        }
+        if (poly.length === 3) {
+          out.push([poly[0], poly[1], poly[2]]);
+        } else if (poly.length === 4) {
+          out.push([poly[0], poly[1], poly[2]]);
+          out.push([poly[0], poly[2], poly[3]]);
+        }
+      }
+      return out;
+    }
+
+    function splitTriangleListByPlane(tris, axis, cutVal) {
+      if (!tris.length) return { neg: [], pos: [] };
+      return {
+        neg: clipTriangleListHalfSpace(tris, axis, cutVal, false),
+        pos: clipTriangleListHalfSpace(tris, axis, cutVal, true)
+      };
+    }
+
+    function getAircraftAirframeBounds() {
+      planeVisual.updateMatrixWorld(true);
+      const pgInv = new THREE.Matrix4().copy(planeGroup.matrixWorld).invert();
+      const box = new THREE.Box3();
+      const childBox = new THREE.Box3();
+      planeVisual.traverse((child) => {
+        if (!child.isMesh || !child.visible) return;
+        if (child.userData && child.userData.gearRole) return;
+        childBox.setFromObject(child).applyMatrix4(pgInv);
+        box.union(childBox);
+      });
+      if (box.isEmpty()) {
+        box.setFromCenterAndSize(new THREE.Vector3(0, 1.5, 0), new THREE.Vector3(24, 5.5, 24));
+      }
+      const size = box.getSize(new THREE.Vector3());
+      const halfSpan = Math.max(Math.abs(box.min.x), Math.abs(box.max.x), size.x * 0.5);
+      return {
+        pgInv,
+        box,
+        size,
+        rootX: Math.max(1.35, halfSpan * 0.145),
+        noseCutZ: box.min.z + size.z * 0.25,
+        tailCutZ: box.min.z + size.z * 0.74,
+        tailGuardZ: box.min.z + size.z * 0.76
+      };
+    }
+
+    function extractMeshBatchesInPlaneSpace(mesh, pgInv) {
+      const geo = mesh.geometry;
+      if (!geo || !geo.attributes || !geo.attributes.position) return [];
+      const posAttr = geo.attributes.position;
+      const normAttr = geo.attributes.normal;
+      const uvAttr = geo.attributes.uv;
+      const hasUV = Boolean(uvAttr);
+      const idxAttr = geo.index;
+
+      const matWorld = new THREE.Matrix4().multiplyMatrices(pgInv, mesh.matrixWorld);
+      const normalMat = new THREE.Matrix3().getNormalMatrix(matWorld);
+      const flipWinding = matWorld.determinant() < 0;
+
+      const vPos = new THREE.Vector3();
+      const vNorm = new THREE.Vector3();
+      const triTotal = idxAttr ? Math.floor(idxAttr.count / 3) : Math.floor(posAttr.count / 3);
+      const fallbackNorm = !normAttr;
+
+      const readVertex = (vi) => {
+        vPos.fromBufferAttribute(posAttr, vi).applyMatrix4(matWorld);
+        if (normAttr) {
+          vNorm.fromBufferAttribute(normAttr, vi).applyMatrix3(normalMat).normalize();
+        } else {
+          vNorm.set(0, 1, 0);
+        }
+        return {
+          p: [vPos.x, vPos.y, vPos.z],
+          n: [vNorm.x, vNorm.y, vNorm.z],
+          u: hasUV ? [uvAttr.getX(vi), uvAttr.getY(vi)] : [0, 0]
+        };
+      };
+
+      const readTri = (tIdx) => {
+        const base = tIdx * 3;
+        const i0 = idxAttr ? idxAttr.getX(base) : base;
+        const i1 = idxAttr ? idxAttr.getX(base + (flipWinding ? 2 : 1)) : base + (flipWinding ? 2 : 1);
+        const i2 = idxAttr ? idxAttr.getX(base + (flipWinding ? 1 : 2)) : base + (flipWinding ? 1 : 2);
+        const v0 = readVertex(i0);
+        const v1 = readVertex(i1);
+        const v2 = readVertex(i2);
+        if (fallbackNorm) {
+          const ax = v1.p[0] - v0.p[0], ay = v1.p[1] - v0.p[1], az = v1.p[2] - v0.p[2];
+          const bx = v2.p[0] - v0.p[0], by = v2.p[1] - v0.p[1], bz = v2.p[2] - v0.p[2];
+          const nx = ay * bz - az * by;
+          const ny = az * bx - ax * bz;
+          const nz = ax * by - ay * bx;
+          const nLen = Math.hypot(nx, ny, nz) || 1;
+          const fn = [nx / nLen, ny / nLen, nz / nLen];
+          v0.n = fn; v1.n = fn; v2.n = fn;
+        }
+        return [v0, v1, v2];
+      };
+
+      const rawMats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const groups = Array.isArray(geo.groups) && geo.groups.length && Array.isArray(mesh.material)
+        ? geo.groups
+        : [{ start: 0, count: triTotal * 3, materialIndex: 0 }];
+
+      const out = [];
+      for (let g = 0; g < groups.length; g++) {
+        const grp = groups[g];
+        const mat = rawMats[grp.materialIndex || 0] || rawMats[0];
+        if (!mat) continue;
+        const startTri = Math.floor(grp.start / 3);
+        const endTri = Math.min(triTotal, Math.floor((grp.start + grp.count) / 3));
+        const tris = [];
+        for (let t = startTri; t < endTri; t++) {
+          tris.push(readTri(t));
+        }
+        if (tris.length) out.push({ tris, mat, hasUV });
+      }
+      return out;
+    }
+
+    function buildGroupFromPlaneBatches(batches, options = {}) {
+      if (!batches || !batches.length) return null;
+      const box = new THREE.Box3();
+      let triCount = 0;
+      for (let b = 0; b < batches.length; b++) {
+        const tris = batches[b].tris;
+        for (let t = 0; t < tris.length; t++) {
+          triCount++;
+          for (let k = 0; k < 3; k++) {
+            const p = tris[t][k].p;
+            box.expandByPoint(new THREE.Vector3(p[0], p[1], p[2]));
+          }
+        }
+      }
+      if (!triCount || box.isEmpty()) return null;
+
+      const center = options.keepOrigin ? new THREE.Vector3(0, 0, 0) : box.getCenter(new THREE.Vector3());
+      const group = new THREE.Group();
+      for (let b = 0; b < batches.length; b++) {
+        const { tris, mat, hasUV } = batches[b];
+        if (!tris.length) continue;
+        const vCount = tris.length * 3;
+        const posArr = new Float32Array(vCount * 3);
+        const normArr = new Float32Array(vCount * 3);
+        const uvArr = hasUV ? new Float32Array(vCount * 2) : null;
+        let pi = 0, ui = 0;
+        for (let t = 0; t < tris.length; t++) {
+          for (let k = 0; k < 3; k++) {
+            const v = tris[t][k];
+            posArr[pi] = v.p[0] - center.x;
+            posArr[pi + 1] = v.p[1] - center.y;
+            posArr[pi + 2] = v.p[2] - center.z;
+            normArr[pi] = v.n[0];
+            normArr[pi + 1] = v.n[1];
+            normArr[pi + 2] = v.n[2];
+            pi += 3;
+            if (uvArr) {
+              uvArr[ui] = v.u[0];
+              uvArr[ui + 1] = v.u[1];
+              ui += 2;
+            }
+          }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+        geo.setAttribute('normal', new THREE.BufferAttribute(normArr, 3));
+        if (uvArr) geo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+
+        const clonedMat = mat.clone();
+        clonedMat.side = THREE.DoubleSide;
+        const subMesh = new THREE.Mesh(geo, clonedMat);
+        subMesh.userData.disposeMaterial = true;
+        group.add(subMesh);
+      }
+
+      // Add thin dark structural bulkheads at cross-section cut planes so interiors stay solid
+      if (options.bulkheadZ) {
+        const secSize = box.getSize(new THREE.Vector3());
+        const bhW = Math.max(0.9, Math.min(secSize.x * 0.68, options.maxBulkheadW || 3.4));
+        const bhH = Math.max(0.9, secSize.y * 0.56);
+        for (const zPlane of options.bulkheadZ) {
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(bhW * 0.45, bhW * 0.45, 0.14, 12), splitBulkheadMat);
+          cap.rotation.x = Math.PI * 0.5;
+          cap.scale.set(1, 1, bhH / Math.max(0.5, bhW));
+          cap.position.set(0, 0, zPlane - center.z);
+          group.add(cap);
+        }
+      }
+
+      return { group, center, box };
+    }
+
+    // Split the outboard wing cleanly away from the flying airframe (works on both multi-mesh & merged GLBs).
     function detachWingMeshes(side) {
       if (!planeVisual) return;
-      planeVisual.updateMatrixWorld(true);
-      const inv = new THREE.Matrix4().copy(planeVisual.matrixWorld).invert();
-      const total = new THREE.Box3().setFromObject(planeVisual).applyMatrix4(inv);
-      const totalSize = new THREE.Vector3();
-      total.getSize(totalSize);
-      const rootX = Math.max(1.2, totalSize.x * 0.13);
-      const box = new THREE.Box3();
-      const center = new THREE.Vector3();
+      restoreWingMeshes();
+      getCockpitAnchor();
+      const { pgInv, rootX, tailGuardZ } = getAircraftAirframeBounds();
+      const wingRootX = side > 0 ? rootX : -rootX;
+      const childBox = new THREE.Box3();
+      const keepBatches = [];
+      const wingBatches = [];
+
       planeVisual.traverse((child) => {
-        if (!child.isMesh) return;
-        box.setFromObject(child).applyMatrix4(inv);
-        box.getCenter(center);
-        const outboard = side > 0 ? center.x > rootX : center.x < -rootX;
-        if (outboard && child.visible) {
-          child.visible = false;
-          detachedWingMeshes.push(child);
+        if (!child.isMesh || !child.visible) return;
+        if (child.userData && child.userData.gearRole) return;
+        childBox.setFromObject(child).applyMatrix4(pgInv);
+        const fullySafeInboard = side > 0 ? childBox.max.x <= wingRootX : childBox.min.x >= wingRootX;
+        const fullyAftTail = childBox.min.z >= tailGuardZ;
+        if (fullySafeInboard || fullyAftTail) return;
+
+        const batches = extractMeshBatchesInPlaneSpace(child, pgInv);
+        if (!batches.length) return;
+        child.visible = false;
+        detachedWingMeshes.push(child);
+
+        const fullyOutboard = (side > 0 ? childBox.min.x >= wingRootX : childBox.max.x <= wingRootX) && childBox.max.z <= tailGuardZ;
+        if (fullyOutboard) {
+          for (let b = 0; b < batches.length; b++) wingBatches.push(batches[b]);
+          return;
+        }
+
+        for (let b = 0; b < batches.length; b++) {
+          const { tris, mat, hasUV } = batches[b];
+          const zSplit = splitTriangleListByPlane(tris, 2, tailGuardZ);
+          const xSplit = splitTriangleListByPlane(zSplit.neg, 0, wingRootX);
+          const brokenTris = side > 0 ? xSplit.pos : xSplit.neg;
+          const keptTris = [...(side > 0 ? xSplit.neg : xSplit.pos), ...zSplit.pos];
+          if (keptTris.length) keepBatches.push({ tris: keptTris, mat, hasUV });
+          if (brokenTris.length) wingBatches.push({ tris: brokenTris, mat, hasUV });
         }
       });
+
+      if (keepBatches.length) {
+        const kept = buildGroupFromPlaneBatches(keepBatches, { keepOrigin: true });
+        if (kept) wingReplacementGroup.add(kept.group);
+      }
+      lastDetachedWingData = buildGroupFromPlaneBatches(wingBatches);
     }
 
     function restoreWingMeshes() {
@@ -8237,6 +8519,12 @@ window.startGame();
         const mesh = detachedWingMeshes.pop();
         mesh.visible = true;
       }
+      while (wingReplacementGroup.children.length) {
+        const child = wingReplacementGroup.children[0];
+        wingReplacementGroup.remove(child);
+        disposeDebrisObject(child);
+      }
+      lastDetachedWingData = null;
     }
 
     // Cockpit position comes from the mounted model's own bounding box: just aft of
@@ -8257,39 +8545,187 @@ window.startGame();
     }
 
     function spawnBrokenWing(side) {
-      const slab = new THREE.Mesh(
-        new THREE.BoxGeometry(17, 0.7, 6.5),
-        new THREE.MeshStandardMaterial({ color: 0xf2f5f8, roughness: 0.5, metalness: 0.1 })
-      );
-      const origin = new THREE.Vector3(9 * side, -0.4, 0.5);
-      planeGroup.localToWorld(origin);
-      slab.position.copy(origin);
-      slab.rotation.set(planeGroup.rotation.x, planeGroup.rotation.y, planeGroup.rotation.z + 0.4 * side);
-      addDebrisPiece(
-        slab,
-        new THREE.Vector3(4 * side, 2, 4),
-        new THREE.Vector3(1.6, 0.9, 2.4)
-      );
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(planeGroup.quaternion);
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(planeGroup.quaternion);
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(planeGroup.quaternion);
 
-      // Along with the wing panel, a handful of skin panels peel away.
+      const wingData = lastDetachedWingData;
+      lastDetachedWingData = null;
+      let wingObj;
+      let worldPos;
+
+      if (wingData) {
+        wingObj = wingData.group;
+        wingObj.userData.breakupSection = side > 0 ? 'rightWing' : 'leftWing';
+        worldPos = wingData.center.clone();
+        planeGroup.localToWorld(worldPos);
+      } else {
+        // Fallback swept tapered wing airfoil (never a plain cube slab)
+        const wingShape = new THREE.Shape();
+        wingShape.moveTo(0, -2.8);
+        wingShape.lineTo(13.5 * side, 2.2);
+        wingShape.lineTo(13.5 * side, 4.4);
+        wingShape.lineTo(0, 2.4);
+        wingShape.closePath();
+        const wingGeo = new THREE.ExtrudeGeometry(wingShape, { depth: 0.48, bevelEnabled: false });
+        wingGeo.rotateX(Math.PI * 0.5);
+        const wingMat = bodyMat.clone();
+        wingMat.side = THREE.DoubleSide;
+        wingObj = new THREE.Mesh(wingGeo, wingMat);
+        wingObj.userData.disposeMaterial = true;
+        wingObj.userData.breakupSection = side > 0 ? 'rightWing' : 'leftWing';
+        worldPos = new THREE.Vector3(7 * side, -0.2, 0.8);
+        planeGroup.localToWorld(worldPos);
+      }
+
+      wingObj.position.copy(worldPos);
+      wingObj.rotation.copy(planeGroup.rotation);
+      const peelVel = forward.clone()
+        .multiplyScalar(Math.max(8, speed * 30))
+        .addScaledVector(right, side * 11)
+        .addScaledVector(up, 4.5);
+      addDebrisPiece(wingObj, peelVel, new THREE.Vector3(1.4, 0.7 * side, -2.2 * side), true);
+
+      // Small sparks & skin shards along the fractured wing root
       const mats = [bodyMat, blueAccentMat, engineMat];
-      for (let i = 0; i < 7; i++) {
-        const chunk = new THREE.Mesh(
-          new THREE.BoxGeometry(1 + Math.random() * 3.2, 0.4 + Math.random() * 1.3, 1 + Math.random() * 3.2),
+      for (let i = 0; i < 6; i++) {
+        const shard = new THREE.Mesh(
+          new THREE.BoxGeometry(0.45 + Math.random() * 0.8, 0.14 + Math.random() * 0.28, 0.6 + Math.random() * 1.1),
           mats[i % mats.length]
         );
         const spot = new THREE.Vector3(
-          side * (7.5 + Math.random() * 3.5),
-          -0.9 + Math.random() * 1.2,
-          -1.2 + Math.random() * 3
+          side * (2.6 + Math.random() * 1.4),
+          -0.4 + Math.random() * 1.0,
+          -1.5 + Math.random() * 4.0
         );
         planeGroup.localToWorld(spot);
-        chunk.position.copy(spot);
-        chunk.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+        shard.position.copy(spot);
+        shard.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
         addDebrisPiece(
-          chunk,
-          new THREE.Vector3(side * (3 + Math.random() * 4), 1 + Math.random() * 3, 3 + Math.random() * 4),
-          new THREE.Vector3(2, 2, 2)
+          shard,
+          forward.clone().multiplyScalar(Math.max(4, speed * 20)).add(new THREE.Vector3(side * (4 + Math.random() * 5), 1 + Math.random() * 4, (Math.random() - 0.5) * 6)),
+          new THREE.Vector3(4, 3, 5)
+        );
+      }
+    }
+
+    function spawnAircraftBreakupSections(origin, headingAngle, intensity, options = {}) {
+      clearCrashDebris();
+      const { pgInv, rootX, noseCutZ, tailCutZ } = getAircraftAirframeBounds();
+      const buckets = {
+        nose: [],
+        mid: [],
+        leftWing: [],
+        rightWing: [],
+        tail: []
+      };
+
+      const sourceRoots = [planeVisual, wingReplacementGroup, airlineDecalGroup];
+      for (let r = 0; r < sourceRoots.length; r++) {
+        const root = sourceRoots[r];
+        if (!root) continue;
+        root.updateMatrixWorld(true);
+        root.traverse((child) => {
+          if (!child.isMesh || !child.visible) return;
+          if (child.userData && child.userData.gearRole && gearState.deploy < 0.25) return;
+          const batches = extractMeshBatchesInPlaneSpace(child, pgInv);
+          for (let b = 0; b < batches.length; b++) {
+            const { tris, mat, hasUV } = batches[b];
+            const zNose = splitTriangleListByPlane(tris, 2, noseCutZ);
+            if (zNose.neg.length) buckets.nose.push({ tris: zNose.neg, mat, hasUV });
+
+            const zTail = splitTriangleListByPlane(zNose.pos, 2, tailCutZ);
+            if (zTail.pos.length) buckets.tail.push({ tris: zTail.pos, mat, hasUV });
+
+            const xLeft = splitTriangleListByPlane(zTail.neg, 0, -rootX);
+            if (xLeft.neg.length) buckets.leftWing.push({ tris: xLeft.neg, mat, hasUV });
+
+            const xRight = splitTriangleListByPlane(xLeft.pos, 0, rootX);
+            if (xRight.neg.length) buckets.mid.push({ tris: xRight.neg, mat, hasUV });
+            if (xRight.pos.length) buckets.rightWing.push({ tris: xRight.pos, mat, hasUV });
+          }
+        });
+      }
+
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(planeGroup.quaternion);
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(planeGroup.quaternion);
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(planeGroup.quaternion);
+      const baseFwd = Math.max(8, speed * 24);
+
+      const sectionSpecs = [
+        {
+          key: 'nose',
+          bulkheadZ: [noseCutZ],
+          vel: forward.clone().multiplyScalar(baseFwd * 0.88 + 10).addScaledVector(up, 3.5).addScaledVector(right, 1.5),
+          spin: new THREE.Vector3(-0.95, 0.35, 0.45),
+          emitSmoke: true
+        },
+        {
+          key: 'mid',
+          bulkheadZ: [noseCutZ, tailCutZ],
+          vel: forward.clone().multiplyScalar(baseFwd * 0.56).addScaledVector(up, 1.2),
+          spin: new THREE.Vector3(0.25, 0.28, -0.55),
+          emitSmoke: true
+        },
+        {
+          key: 'leftWing',
+          vel: forward.clone().multiplyScalar(baseFwd * 0.48).addScaledVector(right, -14).addScaledVector(up, 6.5),
+          spin: new THREE.Vector3(-0.85, 0.55, 1.7),
+          emitSmoke: false
+        },
+        {
+          key: 'rightWing',
+          vel: forward.clone().multiplyScalar(baseFwd * 0.48).addScaledVector(right, 14).addScaledVector(up, 6.5),
+          spin: new THREE.Vector3(0.75, -0.45, -1.7),
+          emitSmoke: false
+        },
+        {
+          key: 'tail',
+          bulkheadZ: [tailCutZ],
+          vel: forward.clone().multiplyScalar(baseFwd * 0.22 - 7).addScaledVector(up, 6.2).addScaledVector(right, -2.5),
+          spin: new THREE.Vector3(1.35, -0.3, 0.4),
+          emitSmoke: true
+        }
+      ];
+
+      let builtCount = 0;
+      for (let i = 0; i < sectionSpecs.length; i++) {
+        const spec = sectionSpecs[i];
+        const built = buildGroupFromPlaneBatches(buckets[spec.key], {
+          bulkheadZ: spec.bulkheadZ,
+          maxBulkheadW: 3.4
+        });
+        if (!built) continue;
+        builtCount++;
+        const worldPos = built.center.clone();
+        planeGroup.localToWorld(worldPos);
+        built.group.position.copy(worldPos);
+        built.group.rotation.copy(planeGroup.rotation);
+        built.group.userData.breakupSection = spec.key;
+        addDebrisPiece(built.group, spec.vel, spec.spin, spec.emitSmoke);
+      }
+
+      if (!builtCount) {
+        spawnCrashDebris(origin, headingAngle, intensity, options);
+        return;
+      }
+
+      // Add a small scattering of sparks/rivet fragments along the fuselage break seams
+      const seamMats = [bodyMat, engineMat, blueAccentMat];
+      for (let i = 0; i < 10; i++) {
+        const shard = new THREE.Mesh(
+          new THREE.BoxGeometry(0.45 + Math.random() * 0.85, 0.16 + Math.random() * 0.3, 0.5 + Math.random() * 1.1),
+          seamMats[i % seamMats.length]
+        );
+        const localZ = i % 2 === 0 ? noseCutZ : tailCutZ;
+        const spot = new THREE.Vector3((Math.random() - 0.5) * 4.5, (Math.random() - 0.5) * 2.5, localZ + (Math.random() - 0.5) * 2);
+        planeGroup.localToWorld(spot);
+        shard.position.copy(spot);
+        shard.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+        addDebrisPiece(
+          shard,
+          forward.clone().multiplyScalar(baseFwd * 0.4).add(new THREE.Vector3((Math.random() - 0.5) * 22, 4 + Math.random() * 10, (Math.random() - 0.5) * 22)),
+          new THREE.Vector3((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7)
         );
       }
     }
@@ -8385,7 +8821,7 @@ window.startGame();
     }
 
     function startAccident(type) {
-      if (crashState.active || !gameStarted || accidentState.type) return;
+      if (crashState.active || !gameStarted || (accidentState.type && type !== 'breakup')) return;
       if (accidentPanelEl) accidentPanelEl.classList.remove('show');
       accidentState.type = type;
       accidentState.timer = 0;
@@ -8431,7 +8867,7 @@ window.startGame();
         landingState = '失控俯冲';
         if (startTipEl) startTipEl.textContent = '飞机失控俯冲了！';
       } else if (type === 'breakup') {
-        triggerCrash('空中解体，飞机散架了', planeGroup.position.clone(), { mode: 'side' });
+        triggerCrash('空中解体，飞机散架了', planeGroup.position.clone(), { mode: 'side', breakup: true });
       }
     }
 
@@ -8550,6 +8986,7 @@ window.startGame();
       crashState.restartReady = false;
       crashState.focus.copy(crashOrigin);
       crashState.overWater = overWater;
+      crashState.breakupView = Boolean(!overWater && options.breakup);
       crashState.sinking = overWater;
       crashState.sinkSpeed = 0;
       crashState.sinkYaw = yaw;
@@ -8567,10 +9004,39 @@ window.startGame();
         spawnShockwave(crashOrigin, crashIntensity * 0.8);
       } else {
         const shatter = options.mode === 'side';
-        landingState = shatter ? '机身刮撞，飞机散架了' : '飞机解体';
-        planeVisual.visible = false;
-        spawnCrashExplosion(crashOrigin, shatter ? crashIntensity * 0.4 : crashIntensity);
-        spawnCrashDebris(crashOrigin, yaw, crashIntensity, shatter ? { count: 44, falling: true } : {});
+        const airBreakup = Boolean(options.breakup || shatter);
+        landingState = shatter ? '机身解体，飞机分离散架了' : '飞机解体';
+        if (airBreakup) {
+          spawnAircraftBreakupSections(crashOrigin, yaw, crashIntensity, { falling: true });
+          planeVisual.visible = false;
+          if (options.breakup) {
+            // Crisp sparks + brief flash at fracture seams so all 5 separated aircraft sections stay clearly visible
+            crashFx.shake = Math.max(crashFx.shake, 0.72);
+            crashFx.flash = Math.max(crashFx.flash, 0.45);
+            for (let k = 0; k < 22; k++) {
+              spawnFxSprite({
+                origin: crashOrigin.clone().add(new THREE.Vector3((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 10)),
+                map: fxSparkTex,
+                colorStart: 0xffe694,
+                colorEnd: 0xff5a12,
+                scale: 2.6,
+                endScale: 0.4,
+                maxAge: 0.5 + Math.random() * 0.3,
+                opacity: 0.95,
+                additive: true,
+                velocity: new THREE.Vector3((Math.random() - 0.5) * 26, (Math.random() - 0.3) * 14, (Math.random() - 0.5) * 26),
+                gravity: 12,
+                riseAccel: 0
+              });
+            }
+          } else {
+            spawnCrashExplosion(crashOrigin, crashIntensity * 0.28);
+          }
+        } else {
+          planeVisual.visible = false;
+          spawnCrashExplosion(crashOrigin, crashIntensity);
+          spawnCrashDebris(crashOrigin, yaw, crashIntensity, {});
+        }
         spawnShockwave(crashOrigin, crashIntensity);
         if (options.craterAt) {
           spawnImpactCrater(
@@ -8593,8 +9059,9 @@ window.startGame();
       if (startScreenEl) startScreenEl.style.display = 'none';
       if (startTipEl) startTipEl.textContent = `${reason}，点击重新开始`;
       setStartButtonLoadingState(false);
-      camera.position.copy(crashState.focus.clone().add(new THREE.Vector3(96, 56, 112)));
-      camera.lookAt(crashState.focus.clone().add(new THREE.Vector3(0, 8, 0)));
+      const camOffset = crashState.breakupView ? new THREE.Vector3(64, 28, 72) : new THREE.Vector3(96, 56, 112);
+      camera.position.copy(crashState.focus.clone().add(camOffset));
+      camera.lookAt(crashState.focus.clone().add(new THREE.Vector3(0, 6, 0)));
       playCrashSound();
     }
 
@@ -8729,6 +9196,8 @@ window.startGame();
       updateAIPlanes(dt);
       updateLandingGear(dt);
       airlineDecalGroup.visible = planeVisual.visible;
+      wingReplacementGroup.visible = planeVisual.visible;
+      landingGearRig.visible = planeVisual.visible;
       updateAccident(dt);
 
       if (gameStarted) {
@@ -9439,11 +9908,12 @@ window.startGame();
       if (crashState.active) {
         setCockpitFrameVisible(false);
         const crashFocus = crashState.focus;
-        const crashTarget = crashFocus.clone().add(new THREE.Vector3(96, 56, 112));
+        const camOffset = crashState.breakupView ? new THREE.Vector3(64, 28, 72) : new THREE.Vector3(96, 56, 112);
+        const crashTarget = crashFocus.clone().add(camOffset);
         camera.position.lerp(crashTarget.add(shakeOffset), 0.1);
         camera.lookAt(crashFocus.clone().add(new THREE.Vector3(
           shakeOffset.x * 0.25,
-          9 + shakeOffset.y * 0.2,
+          (crashState.breakupView ? 4 : 9) + shakeOffset.y * 0.2,
           shakeOffset.z * 0.25
         )));
       } else {
@@ -9669,10 +10139,12 @@ window.startGame();
         };
       },
       debrisSample() {
-        return crashDebris.slice(0, 8).map((p) => ({
+        return crashDebris.slice(0, 12).map((p) => ({
           y: Number(p.mesh.position.y.toFixed(2)),
           x: Number(p.mesh.position.x.toFixed(1)),
           z: Number(p.mesh.position.z.toFixed(1)),
+          section: p.mesh.userData && p.mesh.userData.breakupSection ? p.mesh.userData.breakupSection : null,
+          childCount: p.mesh.children ? p.mesh.children.length : 0,
           inWater: p.inWater
         }));
       },

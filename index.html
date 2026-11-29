@@ -1586,7 +1586,7 @@ root.add(new THREE.Mesh(cockpitGlassGeo, windowMat));
       { key: 'ana', name: '全日空', shortName: '全日空', code: 'NH', engName: 'ANA', logoUrl: 'assets/logos/ana.svg', tailCrop: [0.68, 1.0], bodyCrop: [0.0, 1.0], tailBg: '#003c8f', primary: '#003c8f', secondary: '#26a0e6', belly: '#f5f8fc', body: '#ffffff', engineColor: '#003c8f', tailPattern: 'triton', swatch: 'linear-gradient(135deg,#003c8f 55%,#26a0e6)' },
       { key: 'singapore', name: '新加坡航空', shortName: '新加坡航空', code: 'SQ', engName: 'SINGAPORE AIRLINES', logoUrl: 'assets/logos/singapore.svg', tailCrop: [0.66, 1.0], bodyCrop: [0.0, 0.65], tailBg: '#122458', primary: '#122458', secondary: '#df9e2c', belly: '#f7f4ec', body: '#fdfbf6', engineColor: '#122458', tailPattern: 'silverbird', swatch: 'linear-gradient(135deg,#122458 60%,#df9e2c)' },
       { key: 'delta', name: '达美航空', shortName: '达美航空', code: 'DL', engName: 'DELTA', logoUrl: 'assets/logos/delta.svg', tailCrop: [0.0, 0.16], bodyCrop: [0.0, 1.0], tailBg: '#0b2149', primary: '#0b2149', secondary: '#cb1c33', belly: '#0b2149', body: '#fafbfd', engineColor: '#0b2149', tailPattern: 'widget', swatch: 'linear-gradient(135deg,#0b2149 56%,#cb1c33)' },
-      { key: 'united', name: '联合航空', shortName: '联合航空', code: 'UA', engName: 'UNITED', logoUrl: 'assets/logos/united.svg', tailCrop: [0.0, 1.0], bodyCrop: [0.0, 1.0], tailBg: '#ffffff', primary: '#e6252a', secondary: '#f58220', belly: '#c6ced8', body: '#fcfdfe', engineColor: '#f4f6f9', tailPattern: 'tulip', swatch: 'linear-gradient(135deg,#e6252a 35%,#f58220 66%,#1175c0)' },
+      { key: 'united', name: '联合航空', shortName: '联合航空', code: 'UA', engName: 'UNITED', logoUrl: 'assets/logos/united.svg', tailCrop: [0.0, 1.0], bodyCrop: [0.0, 1.0], tailBg: '#fafbff', primary: '#c81414', secondary: '#ff4a08', belly: '#bfc6d0', body: '#fafbff', engineColor: '#e2e6ee', tailPattern: 'tulip', swatch: 'linear-gradient(135deg,#c81414 34%,#ff4a08 66%,#242ec4)' },
       { key: 'korean', name: '大韩航空', shortName: '大韩航空', code: 'KE', engName: 'KOREAN AIR', logoUrl: 'assets/logos/korean.svg', tailCrop: [0.088, 0.186], bodyCrop: [0.0, 1.0], tailBg: '#2ca5de', primary: '#2ca5de', secondary: '#d62839', belly: '#cfd7e0', body: '#2ca5de', engineColor: '#2ca5de', tailPattern: 'taeguk', swatch: 'linear-gradient(135deg,#2ca5de 64%,#d62839)' }
     ];
 
@@ -2337,153 +2337,182 @@ function loadPlaneTemplate(config, onProgress) {
       }
     }
 
-    function paintAirlineTextures(airline, bodyCanvas, tailCanvas, svgImg) {
+    function paintTulipBodyCanvas(ctx, bw, bh, svgImg, isRightSide) {
+      ctx.clearRect(0, 0, bw, bh);
+      // Replicate DC-8 original full-length nose-to-tail red / orange / blue window-line cheatlines
+      const stripeTop = Math.round(bh * 0.48);
+      const bandH = Math.max(12, Math.round(bh * 0.145));
+      ctx.fillStyle = '#c81414';
+      ctx.fillRect(0, stripeTop, bw, bandH);
+      ctx.fillStyle = '#ff4a08';
+      ctx.fillRect(0, stripeTop + bandH, bw, bandH);
+      ctx.fillStyle = '#242ec4';
+      ctx.fillRect(0, stripeTop + bandH * 2, bw, bandH + 4);
+
+      // Forward-upper "UNITED" title + Saul Bass tulip right behind cockpit on both left and right sides
+      const titleX = isRightSide ? bw * 0.77 : bw * 0.23;
+      const tulipX = isRightSide ? bw * 0.895 : bw * 0.105;
+      const titleY = bh * 0.27;
+      if (svgImg) {
+        drawCroppedSvgAspect(ctx, svgImg, [0, 1], tulipX, titleY, bw * 0.065, bh * 0.34, null);
+      }
+      ctx.fillStyle = '#c81414';
+      ctx.font = '900 78px "Arial Black", "Helvetica Neue", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('UNITED', titleX, titleY + 2);
+    }
+
+    function paintAirlineTextures(airline, bodyCanvas, tailCanvas, svgImg, bodyRightCanvas = null, tailRightCanvas = null) {
       const bctx = bodyCanvas.getContext('2d');
       const bw = bodyCanvas.width;
       const bh = bodyCanvas.height;
       bctx.clearRect(0, 0, bw, bh);
 
       const p = airline.tailPattern;
-      // Optional crisp fuselage stripe under the official SVG billboard
-      if (p === 'phoenix') {
-        bctx.fillStyle = '#104196';
-        bctx.fillRect(0, bh - 26, bw, 10);
-        bctx.fillRect(0, bh - 12, bw, 10);
-      } else if (p === 'silverbird') {
-        bctx.fillStyle = '#df9e2c';
-        bctx.fillRect(0, bh - 34, bw, 8);
-        bctx.fillStyle = '#122458';
-        bctx.fillRect(0, bh - 24, bw, 14);
-        bctx.fillStyle = '#df9e2c';
-        bctx.fillRect(0, bh - 8, bw, 8);
-      } else if (p === 'kapok') {
-        bctx.fillStyle = '#0086cb';
-        bctx.fillRect(0, bh - 18, bw, 14);
-      } else if (p === 'uae') {
-        bctx.fillStyle = '#c59632';
-        bctx.fillRect(0, bh - 26, bw, 6);
-        bctx.fillStyle = '#c81d25';
-        bctx.fillRect(0, bh - 18, bw, 14);
-      } else if (p === 'triton') {
-        bctx.fillStyle = '#003c8f';
-        bctx.fillRect(0, bh - 22, bw, 10);
-        bctx.fillStyle = '#26a0e6';
-        bctx.fillRect(0, bh - 10, bw, 8);
-      } else if (p === 'taeguk') {
-        bctx.fillStyle = '#12468f';
-        bctx.fillRect(0, bh - 16, bw, 12);
-      } else if (p === 'tulip') {
-        // DC-8 classic United Airlines triple rainbow cheatline (red, orange, blue)
-        bctx.fillStyle = '#e6252a';
-        bctx.fillRect(0, bh - 40, bw, 11);
-        bctx.fillStyle = '#f58220';
-        bctx.fillRect(0, bh - 27, bw, 11);
-        bctx.fillStyle = '#1175c0';
-        bctx.fillRect(0, bh - 14, bw, 11);
-      }
-
       if (p === 'tulip') {
-        if (svgImg) {
-          drawCroppedSvgAspect(bctx, svgImg, [0, 1], bw * 0.23, bh * 0.40, bw * 0.22, bh * 0.62, null);
+        paintTulipBodyCanvas(bctx, bw, bh, svgImg, false);
+        if (bodyRightCanvas) {
+          paintTulipBodyCanvas(bodyRightCanvas.getContext('2d'), bodyRightCanvas.width, bodyRightCanvas.height, svgImg, true);
         }
-        bctx.fillStyle = '#e6252a';
-        bctx.font = '900 92px "Arial Black", "Helvetica Neue", Arial, sans-serif';
-        bctx.textAlign = 'left';
-        bctx.textBaseline = 'middle';
-        bctx.fillText('UNITED', bw * 0.36, bh * 0.42);
-      } else if (svgImg) {
-        const crop = airline.bodyCrop || [0, 1];
-        const tint = p === 'taeguk' ? '#ffffff' : null;
-        const bodyY = p === 'uae' ? bh * 0.42 : bh * 0.43;
-        const bodyH = p === 'uae' ? bh * 0.74 : bh * 0.68;
-        drawCroppedSvgAspect(bctx, svgImg, crop, bw * 0.5, bodyY, bw * 0.88, bodyH, tint);
       } else {
-        bctx.fillStyle = p === 'taeguk' ? '#ffffff' : airline.primary;
-        bctx.font = '900 84px "PingFang SC", "Microsoft YaHei", sans-serif';
-        bctx.textAlign = 'center';
-        bctx.textBaseline = 'middle';
-        bctx.fillText(airline.engName, bw * 0.5, bh * 0.44);
+        // Optional crisp fuselage stripe under the official SVG billboard
+        if (p === 'phoenix') {
+          bctx.fillStyle = '#104196';
+          bctx.fillRect(0, bh - 24, bw, 11);
+        } else if (p === 'silverbird') {
+          bctx.fillStyle = '#df9e2c';
+          bctx.fillRect(0, bh - 34, bw, 8);
+          bctx.fillStyle = '#122458';
+          bctx.fillRect(0, bh - 24, bw, 14);
+          bctx.fillStyle = '#df9e2c';
+          bctx.fillRect(0, bh - 8, bw, 8);
+        } else if (p === 'kapok') {
+          bctx.fillStyle = '#0086cb';
+          bctx.fillRect(0, bh - 18, bw, 14);
+        } else if (p === 'uae') {
+          bctx.fillStyle = '#c59632';
+          bctx.fillRect(0, bh - 26, bw, 6);
+          bctx.fillStyle = '#c81d25';
+          bctx.fillRect(0, bh - 18, bw, 14);
+        } else if (p === 'triton') {
+          bctx.fillStyle = '#003c8f';
+          bctx.fillRect(0, bh - 22, bw, 10);
+          bctx.fillStyle = '#26a0e6';
+          bctx.fillRect(0, bh - 10, bw, 8);
+        } else if (p === 'taeguk') {
+          bctx.fillStyle = '#12468f';
+          bctx.fillRect(0, bh - 16, bw, 12);
+        }
+
+        if (svgImg) {
+          const crop = airline.bodyCrop || [0, 1];
+          const tint = p === 'taeguk' ? '#ffffff' : null;
+          const bodyY = p === 'uae' ? bh * 0.42 : bh * 0.43;
+          const bodyH = p === 'phoenix' ? bh * 0.76 : (p === 'uae' ? bh * 0.74 : bh * 0.68);
+          drawCroppedSvgAspect(bctx, svgImg, crop, bw * 0.5, bodyY, bw * 0.90, bodyH, tint);
+        } else {
+          bctx.fillStyle = p === 'taeguk' ? '#ffffff' : airline.primary;
+          bctx.font = '900 84px "PingFang SC", "Microsoft YaHei", sans-serif';
+          bctx.textAlign = 'center';
+          bctx.textBaseline = 'middle';
+          bctx.fillText(airline.engName, bw * 0.5, bh * 0.44);
+        }
       }
 
-      // Vertical tail stabilizer canvas (512 x 512)
-      const tctx = tailCanvas.getContext('2d');
-      const tw = tailCanvas.width;
-      const th = tailCanvas.height;
-      tctx.fillStyle = airline.tailBg || '#ffffff';
-      tctx.fillRect(0, 0, tw, th);
+      // Vertical tail stabilizer canvas (512 x 512) — u=0 is always leading/nose edge, u=1 is trailing/tail edge
+      const paintTailFace = (tctx, tw, th, mirrorReadableText) => {
+        tctx.fillStyle = airline.tailBg || '#ffffff';
+        tctx.fillRect(0, 0, tw, th);
 
-      if (p === 'uae') {
-        // Real Emirates UAE flag flowing wave across the full vertical tail
-        tctx.fillStyle = '#f8f8f8';
-        tctx.fillRect(0, 0, tw, th);
-        tctx.fillStyle = '#0f7b3e';
-        tctx.beginPath();
-        tctx.moveTo(tw * 0.24, 0);
-        tctx.lineTo(tw, 0);
-        tctx.lineTo(tw, th * 0.34);
-        tctx.bezierCurveTo(tw * 0.72, th * 0.24, tw * 0.45, th * 0.40, tw * 0.24, th * 0.36);
-        tctx.closePath();
-        tctx.fill();
-        tctx.fillStyle = '#16161a';
-        tctx.beginPath();
-        tctx.moveTo(tw * 0.24, th * 0.66);
-        tctx.bezierCurveTo(tw * 0.45, th * 0.62, tw * 0.72, th * 0.52, tw, th * 0.64);
-        tctx.lineTo(tw, th);
-        tctx.lineTo(tw * 0.24, th);
-        tctx.closePath();
-        tctx.fill();
-        tctx.fillStyle = '#c81d25';
-        tctx.fillRect(0, 0, tw * 0.28, th);
-      } else if (p === 'triton') {
-        // Real ANA diagonal Mohican + Triton blue tail with white ANA
-        tctx.fillStyle = '#ffffff';
-        tctx.fillRect(0, 0, tw, th);
-        tctx.fillStyle = '#26a0e6';
-        tctx.beginPath();
-        tctx.moveTo(0, th * 0.56);
-        tctx.lineTo(tw, 0);
-        tctx.lineTo(tw, th);
-        tctx.lineTo(0, th);
-        tctx.closePath();
-        tctx.fill();
-        tctx.fillStyle = '#003c8f';
-        tctx.beginPath();
-        tctx.moveTo(0, th * 0.80);
-        tctx.lineTo(tw, th * 0.22);
-        tctx.lineTo(tw, th);
-        tctx.lineTo(0, th);
-        tctx.closePath();
-        tctx.fill();
-        if (svgImg) {
-          drawCroppedSvgAspect(tctx, svgImg, [0.0, 0.67], tw * 0.58, th * 0.58, tw * 0.48, th * 0.26, '#ffffff');
+        if (p === 'uae') {
+          // Real Emirates UAE flag: red vertical hoist at leading edge (u=0) + flowing stripes aft
+          tctx.fillStyle = '#f8f8f8';
+          tctx.fillRect(0, 0, tw, th);
+          tctx.fillStyle = '#0f7b3e';
+          tctx.beginPath();
+          tctx.moveTo(tw * 0.24, 0);
+          tctx.lineTo(tw, 0);
+          tctx.lineTo(tw, th * 0.34);
+          tctx.bezierCurveTo(tw * 0.72, th * 0.24, tw * 0.45, th * 0.40, tw * 0.24, th * 0.36);
+          tctx.closePath();
+          tctx.fill();
+          tctx.fillStyle = '#16161a';
+          tctx.beginPath();
+          tctx.moveTo(tw * 0.24, th * 0.66);
+          tctx.bezierCurveTo(tw * 0.45, th * 0.62, tw * 0.72, th * 0.52, tw, th * 0.64);
+          tctx.lineTo(tw, th);
+          tctx.lineTo(tw * 0.24, th);
+          tctx.closePath();
+          tctx.fill();
+          tctx.fillStyle = '#c81d25';
+          tctx.fillRect(0, 0, tw * 0.28, th);
+        } else if (p === 'triton') {
+          // Real ANA diagonal Mohican + Triton blue tail sweeping up-aft, with upright readable ANA text on both sides
+          tctx.fillStyle = '#ffffff';
+          tctx.fillRect(0, 0, tw, th);
+          tctx.fillStyle = '#26a0e6';
+          tctx.beginPath();
+          tctx.moveTo(0, th * 0.56);
+          tctx.lineTo(tw, 0);
+          tctx.lineTo(tw, th);
+          tctx.lineTo(0, th);
+          tctx.closePath();
+          tctx.fill();
+          tctx.fillStyle = '#003c8f';
+          tctx.beginPath();
+          tctx.moveTo(0, th * 0.80);
+          tctx.lineTo(tw, th * 0.22);
+          tctx.lineTo(tw, th);
+          tctx.lineTo(0, th);
+          tctx.closePath();
+          tctx.fill();
+          if (svgImg) {
+            tctx.save();
+            if (mirrorReadableText) {
+              tctx.translate(tw * 0.58, th * 0.58);
+              tctx.scale(-1, 1);
+              tctx.translate(-tw * 0.58, -th * 0.58);
+            }
+            drawCroppedSvgAspect(tctx, svgImg, [0.0, 0.67], tw * 0.58, th * 0.58, tw * 0.48, th * 0.26, '#ffffff');
+            tctx.restore();
+          }
+        } else if (p === 'taeguk' && svgImg) {
+          tctx.fillStyle = '#2ca5de';
+          tctx.fillRect(0, 0, tw, th);
+          tctx.fillStyle = '#ffffff';
+          tctx.beginPath();
+          tctx.arc(tw * 0.52, th * 0.52, tw * 0.24, 0, Math.PI * 2);
+          tctx.fill();
+          drawCroppedSvgAspect(tctx, svgImg, airline.tailCrop, tw * 0.52, th * 0.52, tw * 0.44, th * 0.44, null);
+        } else if (p === 'tulip') {
+          // DC-8 style white fin + tri-color lower wraparound + prominent Saul Bass tulip
+          tctx.fillStyle = '#fafbff';
+          tctx.fillRect(0, 0, tw, th);
+          tctx.fillStyle = '#c81414';
+          tctx.fillRect(0, th * 0.78, tw, th * 0.06);
+          tctx.fillStyle = '#ff4a08';
+          tctx.fillRect(0, th * 0.84, tw, th * 0.06);
+          tctx.fillStyle = '#242ec4';
+          tctx.fillRect(0, th * 0.90, tw, th * 0.10);
+          if (svgImg) {
+            drawCroppedSvgAspect(tctx, svgImg, [0, 1], tw * 0.50, th * 0.43, tw * 0.64, th * 0.54, null);
+          }
+        } else if (svgImg && airline.tailCrop) {
+          const emblemTint = p === 'crane' ? '#ffffff' : (p === 'cloud' ? '#f6c33b' : null);
+          if (p === 'phoenix') {
+            drawCroppedSvgAspect(tctx, svgImg, airline.tailCrop, tw * 0.50, th * 0.50, tw * 0.72, th * 0.72, null);
+          } else if (p === 'kapok') {
+            drawCroppedSvgAspect(tctx, svgImg, airline.tailCrop, tw * 0.50, th * 0.50, tw * 0.72, th * 0.72, null);
+          } else {
+            drawCroppedSvgAspect(tctx, svgImg, airline.tailCrop, tw * 0.52, th * 0.52, tw * 0.62, th * 0.62, emblemTint);
+          }
         }
-      } else if (p === 'taeguk' && svgImg) {
-        tctx.fillStyle = '#2ca5de';
-        tctx.fillRect(0, 0, tw, th);
-        tctx.fillStyle = '#ffffff';
-        tctx.beginPath();
-        tctx.arc(tw * 0.52, th * 0.52, tw * 0.24, 0, Math.PI * 2);
-        tctx.fill();
-        drawCroppedSvgAspect(tctx, svgImg, airline.tailCrop, tw * 0.52, th * 0.52, tw * 0.44, th * 0.44, null);
-      } else if (p === 'tulip') {
-        tctx.fillStyle = '#ffffff';
-        tctx.fillRect(0, 0, tw, th);
-        tctx.fillStyle = '#e6252a';
-        tctx.fillRect(0, th * 0.86, tw, th * 0.045);
-        tctx.fillStyle = '#f58220';
-        tctx.fillRect(0, th * 0.905, tw, th * 0.045);
-        tctx.fillStyle = '#1175c0';
-        tctx.fillRect(0, th * 0.95, tw, th * 0.05);
-        if (svgImg) {
-          drawCroppedSvgAspect(tctx, svgImg, [0, 1], tw * 0.52, th * 0.48, tw * 0.68, th * 0.54, null);
-        }
-      } else if (svgImg && airline.tailCrop) {
-        const emblemTint = p === 'crane' ? '#ffffff' : (p === 'cloud' ? '#f6c33b' : null);
-        if (p === 'kapok') {
-          drawCroppedSvgAspect(tctx, svgImg, airline.tailCrop, tw * 0.50, th * 0.50, tw * 0.72, th * 0.72, null);
-        } else {
-          drawCroppedSvgAspect(tctx, svgImg, airline.tailCrop, tw * 0.52, th * 0.52, tw * 0.62, th * 0.62, emblemTint);
-        }
+      };
+
+      paintTailFace(tailCanvas.getContext('2d'), tailCanvas.width, tailCanvas.height, false);
+      if (tailRightCanvas) {
+        paintTailFace(tailRightCanvas.getContext('2d'), tailRightCanvas.width, tailRightCanvas.height, true);
       }
     }
 
@@ -2492,35 +2521,50 @@ function loadPlaneTemplate(config, onProgress) {
         return airlineDecalTexCache.get(airline.key);
       }
 
-      const bodyCanvas = document.createElement('canvas');
-      bodyCanvas.width = 1024;
-      bodyCanvas.height = 256;
-      const tailCanvas = document.createElement('canvas');
-      tailCanvas.width = 512;
-      tailCanvas.height = 512;
+      const isTulip = airline.tailPattern === 'tulip';
+      const isTriton = airline.tailPattern === 'triton';
 
-      const bodyTex = new THREE.CanvasTexture(bodyCanvas);
-      bodyTex.encoding = THREE.sRGBEncoding;
-      bodyTex.minFilter = THREE.LinearFilter;
-      bodyTex.magFilter = THREE.LinearFilter;
-      bodyTex.generateMipmaps = false;
+      const makeCanvasTex = (w, h) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.encoding = THREE.sRGBEncoding;
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.generateMipmaps = false;
+        return { canvas, tex };
+      };
 
-      const tailTex = new THREE.CanvasTexture(tailCanvas);
-      tailTex.encoding = THREE.sRGBEncoding;
-      tailTex.minFilter = THREE.LinearFilter;
-      tailTex.magFilter = THREE.LinearFilter;
-      tailTex.generateMipmaps = false;
+      const bodyL = makeCanvasTex(isTulip ? 2048 : 1024, 256);
+      const bodyR = isTulip ? makeCanvasTex(2048, 256) : null;
+      const tailL = makeCanvasTex(512, 512);
+      const tailR = isTriton ? makeCanvasTex(512, 512) : null;
 
-      const loadedImg = getAirlineLogoImage(airline, (readyImg) => {
-        paintAirlineTextures(airline, bodyCanvas, tailCanvas, readyImg);
-        bodyTex.needsUpdate = true;
-        tailTex.needsUpdate = true;
-      });
-      paintAirlineTextures(airline, bodyCanvas, tailCanvas, loadedImg);
-      bodyTex.needsUpdate = true;
-      tailTex.needsUpdate = true;
+      const redrawAll = (img) => {
+        paintAirlineTextures(
+          airline,
+          bodyL.canvas,
+          tailL.canvas,
+          img,
+          bodyR ? bodyR.canvas : null,
+          tailR ? tailR.canvas : null
+        );
+        bodyL.tex.needsUpdate = true;
+        tailL.tex.needsUpdate = true;
+        if (bodyR) bodyR.tex.needsUpdate = true;
+        if (tailR) tailR.tex.needsUpdate = true;
+      };
 
-      const pair = { bodyTex, tailTex };
+      const loadedImg = getAirlineLogoImage(airline, (readyImg) => redrawAll(readyImg));
+      redrawAll(loadedImg);
+
+      const pair = {
+        bodyTex: bodyL.tex,
+        bodyTexRight: bodyR ? bodyR.tex : bodyL.tex,
+        tailTex: tailL.tex,
+        tailTexRight: tailR ? tailR.tex : tailL.tex
+      };
       airlineDecalTexCache.set(airline.key, pair);
       return pair;
     }
@@ -2633,32 +2677,37 @@ function loadPlaneTemplate(config, onProgress) {
         return null;
       };
 
-      const { bodyTex, tailTex } = getAirlineTextures(airline);
+      const { bodyTex, bodyTexRight, tailTex, tailTexRight } = getAirlineTextures(airline);
+      const isFullCheatline = airline.tailPattern === 'tulip';
 
-      // 1. Forward-upper fuselage multi-column curved SVG ribbon (conforms outside hull contour without clipping)
-      const fwdZ = totalBox.min.z + totalSize.z * 0.28;
+      // 1. Fuselage curved SVG ribbon (full nose-to-tail cheatline for United DC-8 replica, forward upper hull otherwise)
+      const fwdZ = isFullCheatline ? (totalBox.min.z + totalSize.z * 0.49) : (totalBox.min.z + totalSize.z * 0.28);
       const topHit = castLocal(0, totalBox.max.y + 4, fwdZ, 0, -1, 0);
       const botHit = castLocal(0, totalBox.min.y - 2, fwdZ, 0, 1, 0);
       if (topHit && botHit && topHit.y > botHit.y + 0.8) {
         const hullH = topHit.y - botHit.y;
-        const bannerY = botHit.y + hullH * 0.62;
-        const bannerLen = THREE.MathUtils.clamp(totalSize.z * 0.28, 5.4, 9.6);
-        const bannerH = THREE.MathUtils.clamp(hullH * 0.42, 0.72, 1.45);
-        const zFront = fwdZ - bannerLen * 0.5;
-        const zBack = fwdZ + bannerLen * 0.5;
+        const bannerY = botHit.y + hullH * (isFullCheatline ? 0.56 : 0.62);
+        const bannerLen = isFullCheatline
+          ? totalSize.z * 0.84
+          : THREE.MathUtils.clamp(totalSize.z * 0.28, 5.4, 9.6);
+        const bannerH = isFullCheatline
+          ? THREE.MathUtils.clamp(hullH * 0.52, 1.05, 2.05)
+          : THREE.MathUtils.clamp(hullH * 0.42, 0.72, 1.45);
+        const zFront = isFullCheatline ? (totalBox.min.z + totalSize.z * 0.06) : (fwdZ - bannerLen * 0.5);
+        const zBack = isFullCheatline ? (totalBox.max.z - totalSize.z * 0.08) : (fwdZ + bannerLen * 0.5);
         const midL = castLocal(-25, bannerY, fwdZ, 1, 0, 0);
         const midR = castLocal(25, bannerY, fwdZ, -1, 0, 0);
 
         if (midL && midR && midL.x < -0.25 && midR.x > 0.25) {
-          const cols = 10;
+          const cols = isFullCheatline ? 24 : 10;
           const baseHalfW = Math.max(Math.abs(midL.x), Math.abs(midR.x));
-          const maxAllowX = baseHalfW * 1.32;
+          const maxAllowX = baseHalfW * (isFullCheatline ? 1.24 : 1.32);
           const buildCurvedBanner = (sideSign) => {
             const verts = [];
             const uvs = [];
             const indices = [];
             let validCols = 0;
-            let lastOutX = sideSign * baseHalfW;
+            let lastOutX = sideSign * baseHalfW * (isFullCheatline ? 0.55 : 1.0);
             const yTop = bannerY + bannerH * 0.5;
             const yBot = bannerY - bannerH * 0.5;
 
@@ -2667,9 +2716,9 @@ function loadPlaneTemplate(config, onProgress) {
               const zc = THREE.MathUtils.lerp(zFront, zBack, u);
               let bestAbsX = Math.abs(lastOutX);
               let gotHit = false;
-              for (const probeH of [bannerY - bannerH * 0.32, bannerY, bannerY + bannerH * 0.32]) {
+              for (const probeH of [bannerY - bannerH * 0.28, bannerY, bannerY + bannerH * 0.28]) {
                 const hit = castLocal(sideSign * 25, probeH, zc, -sideSign, 0, 0);
-                if (hit && hit.x * sideSign > 0.2 && Math.abs(hit.x) < maxAllowX) {
+                if (hit && hit.x * sideSign > 0.14 && Math.abs(hit.x) < maxAllowX) {
                   if (!gotHit || Math.abs(hit.x) > bestAbsX) {
                     bestAbsX = Math.abs(hit.x);
                   }
@@ -2694,7 +2743,7 @@ function loadPlaneTemplate(config, onProgress) {
             geo.setIndex(indices);
             geo.computeVertexNormals();
             const mat = new THREE.MeshStandardMaterial({
-              map: bodyTex,
+              map: sideSign > 0 ? bodyTexRight : bodyTex,
               transparent: true,
               alphaTest: 0.04,
               roughness: 0.36,
@@ -2769,11 +2818,8 @@ function loadPlaneTemplate(config, onProgress) {
               const sl = slices[s];
               const px = baseMidX + side * sl.halfThick;
               verts.push(px, sl.y, sl.fz, px, sl.y, sl.bz);
-              if (side < 0) {
-                uvs.push(0, sl.frac, 1, sl.frac);
-              } else {
-                uvs.push(1, sl.frac, 0, sl.frac);
-              }
+              // Map u=0 to leading/nose edge (fz) and u=1 to trailing/aft edge (bz) on both sides
+              uvs.push(0, sl.frac, 1, sl.frac);
               if (s < slices.length - 1) {
                 const base = s * 2;
                 indices.push(base, base + 1, base + 3, base, base + 3, base + 2);
@@ -2785,7 +2831,7 @@ function loadPlaneTemplate(config, onProgress) {
             geo.setIndex(indices);
             geo.computeVertexNormals();
             const mat = new THREE.MeshStandardMaterial({
-              map: tailTex,
+              map: side > 0 ? tailTexRight : tailTex,
               roughness: 0.40,
               metalness: 0.08,
               side: THREE.DoubleSide,
@@ -4110,12 +4156,75 @@ if (!THREE.GLTFLoader) {
       return tex;
     }
 
+    function makeIntersectionTexture() {
+      const size = 256;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#383d42';
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 900; i++) {
+        const v = 48 + Math.floor(Math.random() * 20);
+        ctx.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
+        ctx.fillRect(Math.random() * size, Math.random() * size, 2, 2);
+      }
+
+      // Corner curb stubs aligning seamlessly with incoming N-S & E-W shoulders
+      ctx.fillStyle = '#a8aeb4';
+      const sh = 11;
+      ctx.fillRect(0, 0, sh, sh);
+      ctx.fillRect(size - sh, 0, sh, sh);
+      ctx.fillRect(0, size - sh, sh, sh);
+      ctx.fillRect(size - sh, size - sh, sh, sh);
+
+      // White zebra crosswalk bars & stop lines on all four edges (no z-fighting coplanar meshes)
+      ctx.fillStyle = '#eaecef';
+      const stripeCount = 7;
+      const stripeSpan = size - 44;
+      const step = stripeSpan / stripeCount;
+      for (let s = 0; s < stripeCount; s++) {
+        const p = 24 + s * step;
+        ctx.fillRect(p, 8, step * 0.56, 20);
+        ctx.fillRect(p, size - 28, step * 0.56, 20);
+        ctx.fillRect(8, p, 20, step * 0.56);
+        ctx.fillRect(size - 28, p, 20, step * 0.56);
+      }
+      ctx.fillRect(14, 32, size - 28, 3);
+      ctx.fillRect(14, size - 35, size - 28, 3);
+      ctx.fillRect(32, 14, 3, size - 28);
+      ctx.fillRect(size - 35, 14, 3, size - 28);
+
+      // Faint cross-junction lane guide dashes so both N-S & E-W lanes read clearly inside intersection
+      ctx.fillStyle = 'rgba(234, 236, 239, 0.36)';
+      for (let t = 54; t <= size - 68; t += 28) {
+        ctx.fillRect(size * 0.25 - 1.5, t, 3, 14);
+        ctx.fillRect(size * 0.75 - 1.5, t, 3, 14);
+        ctx.fillRect(t, size * 0.25 - 1.5, 14, 3);
+        ctx.fillRect(t, size * 0.75 - 1.5, 14, 3);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
     const cbdAveXs = [-2800, -1000, 800, 2600, 4400];
     const cbdStreetZs = [-19800, -17800, -15800, -13800, -11800, -10200];
+    const CBD_AVE_W = 175;
+    const CBD_STREET_W = 165;
     const roadBaseTex = makeRoadTexture();
+    const intersectionTex = makeIntersectionTexture();
+    const intersectionMat = new THREE.MeshLambertMaterial({
+      map: intersectionTex,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
+    });
     const cityRoads = new THREE.Group();
 
     function addRoadStrip(x, z, width, length, rotY = 0) {
+      if (length <= 4) return;
       const tex = roadBaseTex.clone();
       tex.needsUpdate = true;
       tex.repeat.set(1, Math.max(1, Math.round(length / 260)));
@@ -4134,28 +4243,66 @@ if (!THREE.GLTFLoader) {
       cityRoads.add(mesh);
     }
 
-    // CBD North-South Avenues
-    for (let i = 0; i < cbdAveXs.length; i++) {
-      addRoadStrip(cbdAveXs[i], -15000, 175, 10400, 0);
+    function addIntersectionTile(x, z, width = CBD_AVE_W, height = CBD_STREET_W) {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height), intersectionMat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(x, -0.78, z);
+      mesh.renderOrder = 6;
+      mesh.receiveShadow = true;
+      cityRoads.add(mesh);
     }
-    // CBD East-West Cross Streets (keep west of coastline)
-    for (let i = 0; i < cbdStreetZs.length; i++) {
-      const sz = cbdStreetZs[i];
+
+    // CBD North-South Avenues segmented around East-West intersections (zero coplanar overlap)
+    const sortedStreetZs = [...cbdStreetZs].sort((a, b) => a - b);
+    const sortedAveXs = [...cbdAveXs].sort((a, b) => a - b);
+    const aveMinZ = -20200;
+    const aveMaxZ = -9800;
+    for (let i = 0; i < sortedAveXs.length; i++) {
+      let curZ = aveMinZ;
+      for (let j = 0; j < sortedStreetZs.length; j++) {
+        const sz = sortedStreetZs[j];
+        const segEnd = sz - CBD_STREET_W * 0.5;
+        if (segEnd > curZ + 2) {
+          addRoadStrip(sortedAveXs[i], (curZ + segEnd) * 0.5, CBD_AVE_W, segEnd - curZ, 0);
+        }
+        curZ = sz + CBD_STREET_W * 0.5;
+      }
+      if (aveMaxZ > curZ + 2) {
+        addRoadStrip(sortedAveXs[i], (curZ + aveMaxZ) * 0.5, CBD_AVE_W, aveMaxZ - curZ, 0);
+      }
+    }
+
+    // CBD East-West Cross Streets segmented around N-S Avenues + solid 4-way intersection tiles
+    for (let j = 0; j < sortedStreetZs.length; j++) {
+      const sz = sortedStreetZs[j];
       const maxX = Math.min(6200, coastXAt(sz) - 1050);
       const minX = -4000;
-      const len = maxX - minX;
-      if (len > 800) addRoadStrip((minX + maxX) * 0.5, sz, 165, len, Math.PI / 2);
+      if (maxX - minX <= 800) continue;
+      let curX = minX;
+      for (let i = 0; i < sortedAveXs.length; i++) {
+        const ax = sortedAveXs[i];
+        if (ax <= minX + CBD_AVE_W * 0.5 || ax >= maxX - CBD_AVE_W * 0.5) continue;
+        const segEnd = ax - CBD_AVE_W * 0.5;
+        if (segEnd > curX + 2) {
+          addRoadStrip((curX + segEnd) * 0.5, sz, CBD_STREET_W, segEnd - curX, Math.PI / 2);
+        }
+        addIntersectionTile(ax, sz, CBD_AVE_W, CBD_STREET_W);
+        curX = ax + CBD_AVE_W * 0.5;
+      }
+      if (maxX > curX + 2) {
+        addRoadStrip((curX + maxX) * 0.5, sz, CBD_STREET_W, maxX - curX, Math.PI / 2);
+      }
     }
-    // Airport Connector Road to CBD (both main airport and second airport behind CBD)
-    addRoadStrip(2600, -7900, 180, 4600, 0);
-    addRoadStrip(-2600, -6800, 170, 6800, 0);
-    addRoadStrip(800, -20300, 175, 1100, 0);
+    // Airport Connector Roads butt cleanly against CBD grid without overlapping intersections
+    addRoadStrip(2600, -7700, 175, 4200, 0);
+    addRoadStrip(-2600, -6758, 170, 6716, 0);
+    addRoadStrip(800, -20525, 175, 650, 0);
     // Coastal Scenic Boulevard
     for (let z = -12400; z < 10800; z += 500) {
       const zNext = z + 500;
       const x1 = coastXAt(z) - 920;
       const x2 = coastXAt(zNext) - 920;
-      const len = Math.hypot(x2 - x1, zNext - z) + 24;
+      const len = Math.hypot(x2 - x1, zNext - z);
       const angle = Math.atan2(x2 - x1, zNext - z);
       addRoadStrip((x1 + x2) * 0.5, (z + zNext) * 0.5, 160, len, -angle);
     }
@@ -6281,7 +6428,20 @@ if (!THREE.GLTFLoader) {
       return { fallDir, initialVel };
     }
 
-    function spawnTopplingSegment({ group, pivotOrigin, fallDir, initialVel, restOffset = 0.6, targetTilt = Math.PI * 0.5, onTipLand = null }) {
+    function spawnTopplingSegment({
+      group,
+      pivotOrigin,
+      fallDir,
+      initialVel,
+      restOffset = 0.6,
+      targetTilt = Math.PI * 0.5,
+      initialAngVel = null,
+      gravityTorque = 6.8,
+      gravityY = 24,
+      kind = 'prop',
+      onFallTick = null,
+      onTipLand = null
+    }) {
       const tiltAxis = new THREE.Vector3(fallDir.z, 0, -fallDir.x);
       if (tiltAxis.lengthSq() < 1e-4) tiltAxis.set(-1, 0, 0);
       else tiltAxis.normalize();
@@ -6291,15 +6451,20 @@ if (!THREE.GLTFLoader) {
       fallenToppleGroup.add(group);
       fallenTopples.push({
         mesh: group,
+        kind,
         tiltAxis,
         tiltAngle: 0.06,
-        angVel: 2.3 + Math.min(1.9, speed * 0.8),
+        angVel: initialAngVel !== null ? initialAngVel : (2.3 + Math.min(1.9, speed * 0.8)),
+        gravityTorque,
+        gravityY,
         targetTilt,
         velocity: initialVel,
         restOffset,
         settledTilt: false,
         settledPos: false,
         impactDustDone: false,
+        fxTimer: 0,
+        onFallTick,
         onTipLand
       });
       while (fallenTopples.length > MAX_FALLEN_TOPPLES) {
@@ -6314,8 +6479,12 @@ if (!THREE.GLTFLoader) {
         const item = fallenTopples[i];
         if (item.settledTilt && item.settledPos) continue;
 
+        if (typeof item.onFallTick === 'function') {
+          item.onFallTick(item, dt);
+        }
+
         if (!item.settledTilt) {
-          item.angVel += 6.8 * Math.sin(Math.max(0.18, item.tiltAngle)) * dt;
+          item.angVel += item.gravityTorque * Math.sin(Math.max(0.18, item.tiltAngle)) * dt;
           item.tiltAngle += item.angVel * dt;
           if (item.tiltAngle >= item.targetTilt) {
             item.tiltAngle = item.targetTilt;
@@ -6339,7 +6508,7 @@ if (!THREE.GLTFLoader) {
           const groundY = wet ? waterLevelAt(pos.x, pos.z) : Math.max(0.15, terrainHeightAt(pos.x, pos.z));
           const floorY = groundY + item.restOffset;
 
-          item.velocity.y -= 24 * dt;
+          item.velocity.y -= item.gravityY * dt;
           pos.addScaledVector(item.velocity, dt);
           const drag = Math.exp(-(pos.y <= floorY + 0.2 ? 6.5 : 1.5) * dt);
           item.velocity.x *= drag;
@@ -7499,6 +7668,165 @@ window.startGame();
       return true;
     }
 
+    function destroyBuildingUpperSection(building, hitY, impactDir) {
+      if (!building || building.destroyed) return false;
+      if (!building.parts || !building.parts.length) {
+        if (destroyBuilding(building)) spawnBuildingRubble(building, 40);
+        return true;
+      }
+
+      building.destroyed = true;
+      building.savedPartMatrices = [];
+      const minKeep = Math.min(building.height * 0.25, 14);
+      const maxKeep = Math.max(minKeep, building.height * 0.82);
+      const cutH = THREE.MathUtils.clamp(hitY, minKeep, maxKeep);
+
+      const upperGroup = new THREE.Group();
+      const pos = new THREE.Vector3();
+      const quat = new THREE.Quaternion();
+      const scale = new THREE.Vector3();
+      const instCol = new THREE.Color();
+      const lowerMat = new THREE.Matrix4();
+      let hasUpperParts = false;
+
+      for (let i = 0; i < building.parts.length; i++) {
+        const part = building.parts[i];
+        const saved = new THREE.Matrix4();
+        part.mesh.getMatrixAt(part.index, saved);
+        building.savedPartMatrices.push(saved);
+
+        saved.decompose(pos, quat, scale);
+        const pMinY = pos.y - scale.y * 0.5;
+        const pMaxY = pos.y + scale.y * 0.5;
+
+        if (pMaxY <= cutH + 0.5) {
+          // Lower part below aircraft hit stays standing intact
+          continue;
+        }
+
+        if (part.mesh.instanceColor) {
+          part.mesh.getColorAt(part.index, instCol);
+        } else {
+          instCol.setRGB(1, 1, 1);
+        }
+        const cloneMat = part.mesh.material.clone();
+        if (cloneMat.color) cloneMat.color.multiply(instCol);
+
+        const addUpperMesh = (wy, heightY) => {
+          const m = new THREE.Mesh(part.mesh.geometry, cloneMat);
+          m.userData.ownMaterial = true;
+          m.position.set(pos.x - building.x, wy - cutH, pos.z - building.z);
+          m.quaternion.copy(quat);
+          m.scale.set(scale.x, heightY, scale.z);
+          upperGroup.add(m);
+          hasUpperParts = true;
+        };
+
+        if (pMinY >= cutH - 0.5) {
+          hideInstance(part.mesh, part.index);
+          addUpperMesh(pos.y, scale.y);
+        } else {
+          // Tier straddles cutH: keep lower portion standing, put sliced upper section into toppling group
+          const lowerH = Math.max(1.5, cutH - pMinY);
+          const lowerY = pMinY + lowerH * 0.5;
+          lowerMat.compose(
+            new THREE.Vector3(pos.x, lowerY, pos.z),
+            quat,
+            new THREE.Vector3(scale.x, lowerH, scale.z)
+          );
+          part.mesh.setMatrixAt(part.index, lowerMat);
+          part.mesh.instanceMatrix.needsUpdate = true;
+
+          const upperH = Math.max(2.0, pMaxY - cutH);
+          const upperY = cutH + upperH * 0.5;
+          addUpperMesh(upperY, upperH);
+        }
+      }
+
+      if (!hasUpperParts) {
+        disposeFallenToppleGroup(upperGroup);
+        spawnBuildingRubble(building, 40);
+        return true;
+      }
+
+      // Immediate explosion & concrete smoke burst right at the building cut seam
+      const seamPos = new THREE.Vector3(building.x, cutH, building.z);
+      spawnAircraftExplosion(seamPos, 0.95);
+
+      const fallDir = new THREE.Vector3(impactDir.x, 0, impactDir.z);
+      if (fallDir.lengthSq() < 1e-4) fallDir.set(0, 0, -1);
+      else fallDir.normalize();
+
+      const upperHalfSpan = Math.max(12, Math.min(building.halfX, building.halfZ) * 0.42);
+      const upperHeightEst = Math.max(20, building.height - cutH);
+      spawnTopplingSegment({
+        group: upperGroup,
+        pivotOrigin: seamPos,
+        fallDir,
+        initialVel: fallDir.clone().multiplyScalar(12).add(new THREE.Vector3(0, 2, 0)),
+        restOffset: Math.min(18, Math.max(6, upperHalfSpan)),
+        targetTilt: Math.PI * 0.49,
+        initialAngVel: 0.72,
+        gravityTorque: 3.9,
+        gravityY: 22,
+        kind: 'building',
+        onFallTick: (item, dt) => {
+          item.fxTimer -= dt;
+          if (!item.settledTilt && item.fxTimer <= 0) {
+            item.fxTimer = 0.16;
+            const sampleH = upperHeightEst * (0.25 + Math.random() * 0.55);
+            const burstPos = new THREE.Vector3((Math.random() - 0.5) * upperHalfSpan, sampleH, (Math.random() - 0.5) * upperHalfSpan)
+              .applyQuaternion(item.mesh.quaternion)
+              .add(item.mesh.position);
+            spawnFxSprite({
+              origin: burstPos.clone(),
+              map: fxFireTex,
+              colorStart: 0xffe28a,
+              colorEnd: 0xc92a0a,
+              scale: 12,
+              endScale: 28,
+              maxAge: 0.42 + Math.random() * 0.2,
+              opacity: 0.9,
+              additive: true,
+              velocity: new THREE.Vector3((Math.random() - 0.5) * 8, 6 + Math.random() * 8, (Math.random() - 0.5) * 8),
+              riseAccel: 2
+            });
+            spawnFxSprite({
+              origin: burstPos,
+              map: fxSmokeTex,
+              colorStart: 0x4b4e52,
+              colorEnd: 0x1b1d20,
+              scale: 16,
+              endScale: 48,
+              maxAge: 1.8 + Math.random() * 0.9,
+              opacity: 0.62,
+              fadeIn: true,
+              velocity: new THREE.Vector3((Math.random() - 0.5) * 6, 8 + Math.random() * 8, (Math.random() - 0.5) * 6),
+              riseAccel: 2
+            });
+          }
+        },
+        onTipLand: (item) => {
+          const tipPos = new THREE.Vector3(0, upperHeightEst * 0.65, 0)
+            .applyQuaternion(item.mesh.quaternion)
+            .add(item.mesh.position);
+          tipPos.y = Math.max(1.5, terrainHeightAt(tipPos.x, tipPos.z) + 2);
+          spawnAircraftExplosion(tipPos, 1.35);
+          spawnShockwave(tipPos, 38);
+          crashFx.shake = Math.max(crashFx.shake, 0.85);
+          activeSiteFires.push({
+            origin: tipPos.clone(),
+            age: 0,
+            maxAge: 14,
+            timer: 0,
+            scale: 1.4
+          });
+        }
+      });
+
+      return true;
+    }
+
     function restoreAllBuildings() {
       for (let i = 0; i < houseBounds.length; i++) {
         const building = houseBounds[i];
@@ -8609,6 +8937,69 @@ window.startGame();
       }
     }
 
+    const cabinPropMats = {
+      seatFabric: new THREE.MeshStandardMaterial({ color: 0x1d4f91, roughness: 0.78 }),
+      headrest: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.72 }),
+      metal: new THREE.MeshStandardMaterial({ color: 0xc4ccd6, roughness: 0.32, metalness: 0.65 }),
+      tray: new THREE.MeshStandardMaterial({ color: 0x3b4859, roughness: 0.65 }),
+      ceramic: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 }),
+      cupAccent: new THREE.MeshStandardMaterial({ color: 0xd9383a, roughness: 0.48 }),
+      caster: new THREE.MeshStandardMaterial({ color: 0x20242a, roughness: 0.85 })
+    };
+
+    function createCabinPropGroup(propType) {
+      const g = new THREE.Group();
+      if (propType === 'seat') {
+        const base = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.24, 1.05), cabinPropMats.seatFabric);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.35, 0.26), cabinPropMats.seatFabric);
+        back.position.set(0, 0.68, 0.42);
+        back.rotation.x = -0.14;
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.34, 0.28), cabinPropMats.headrest);
+        head.position.set(0, 1.24, 0.32);
+        const armL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.34, 0.86), cabinPropMats.metal);
+        armL.position.set(-0.56, 0.30, 0.04);
+        const armR = armL.clone();
+        armR.position.x = 0.56;
+        g.add(base, back, head, armL, armR);
+      } else if (propType === 'cart') {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.18, 1.18), cabinPropMats.metal);
+        const topTrim = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.08, 1.24), cabinPropMats.tray);
+        topTrim.position.y = 0.62;
+        const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.66, 8), cabinPropMats.metal);
+        handle.rotation.z = Math.PI * 0.5;
+        handle.position.set(0, 0.68, -0.62);
+        g.add(body, topTrim, handle);
+        for (const cx of [-0.24, 0.24]) {
+          for (const cz of [-0.42, 0.42]) {
+            const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.08, 8), cabinPropMats.caster);
+            wheel.rotation.z = Math.PI * 0.5;
+            wheel.position.set(cx, -0.66, cz);
+            g.add(wheel);
+          }
+        }
+      } else if (propType === 'tableware') {
+        const tray = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.07, 0.80), cabinPropMats.tray);
+        const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.20, 0.05, 12), cabinPropMats.ceramic);
+        plate.position.set(-0.18, 0.06, 0.04);
+        const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.10, 0.11, 10), cabinPropMats.ceramic);
+        bowl.position.set(0.26, 0.09, -0.14);
+        const fork = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.44), cabinPropMats.metal);
+        fork.position.set(0.26, 0.06, 0.18);
+        const knife = fork.clone();
+        knife.position.x = 0.38;
+        g.add(tray, plate, bowl, fork, knife);
+      } else {
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.15, 0.46, 10), cabinPropMats.ceramic);
+        const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.19, 0.12, 10), cabinPropMats.cupAccent);
+        stripe.position.y = 0.08;
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.22, 0.04, 10), cabinPropMats.cupAccent);
+        rim.position.y = 0.23;
+        g.add(cup, stripe, rim);
+      }
+      g.userData.propType = propType;
+      return g;
+    }
+
     function spawnAircraftBreakupSections(origin, headingAngle, intensity, options = {}) {
       clearCrashDebris();
       const { pgInv, rootX, noseCutZ, tailCutZ } = getAircraftAirframeBounds();
@@ -8627,7 +9018,7 @@ window.startGame();
         root.updateMatrixWorld(true);
         root.traverse((child) => {
           if (!child.isMesh || !child.visible) return;
-          if (child.userData && child.userData.gearRole && gearState.deploy < 0.25) return;
+          if (child.userData && child.userData.gearRole) return;
           const batches = extractMeshBatchesInPlaneSpace(child, pgInv);
           for (let b = 0; b < batches.length; b++) {
             const { tris, mat, hasUV } = batches[b];
@@ -8710,22 +9101,34 @@ window.startGame();
         return;
       }
 
-      // Add a small scattering of sparks/rivet fragments along the fuselage break seams
-      const seamMats = [bodyMat, engineMat, blueAccentMat];
-      for (let i = 0; i < 10; i++) {
-        const shard = new THREE.Mesh(
-          new THREE.BoxGeometry(0.45 + Math.random() * 0.85, 0.16 + Math.random() * 0.3, 0.5 + Math.random() * 1.1),
-          seamMats[i % seamMats.length]
-        );
+      // Detach landing gear assemblies during breakup so nose & main gears fall separately
+      if (!gearState.allBroken) {
+        gearState.noseBroken = true;
+        gearState.allBroken = true;
+        applyGearVisualState();
+        spawnBrokenAllGear();
+      }
+
+      // Cabin interior props spilling out of fractured fuselage (seats, carts, tableware, cups)
+      const cabinPropSeq = [
+        'seat', 'seat', 'seat', 'seat',
+        'cart', 'cart', 'cart',
+        'tableware', 'tableware', 'tableware', 'tableware',
+        'cup', 'cup', 'cup', 'cup', 'cup'
+      ];
+      for (let i = 0; i < cabinPropSeq.length; i++) {
+        const propType = cabinPropSeq[i];
+        const propMesh = createCabinPropGroup(propType);
         const localZ = i % 2 === 0 ? noseCutZ : tailCutZ;
-        const spot = new THREE.Vector3((Math.random() - 0.5) * 4.5, (Math.random() - 0.5) * 2.5, localZ + (Math.random() - 0.5) * 2);
+        const spot = new THREE.Vector3((Math.random() - 0.5) * 4.8, (Math.random() - 0.3) * 2.6, localZ + (Math.random() - 0.5) * 3.5);
         planeGroup.localToWorld(spot);
-        shard.position.copy(spot);
-        shard.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+        propMesh.position.copy(spot);
+        propMesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+        const spread = new THREE.Vector3((Math.random() - 0.5) * 24, 3 + Math.random() * 11, (Math.random() - 0.5) * 24);
         addDebrisPiece(
-          shard,
-          forward.clone().multiplyScalar(baseFwd * 0.4).add(new THREE.Vector3((Math.random() - 0.5) * 22, 4 + Math.random() * 10, (Math.random() - 0.5) * 22)),
-          new THREE.Vector3((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7)
+          propMesh,
+          forward.clone().multiplyScalar(baseFwd * 0.42).add(spread),
+          new THREE.Vector3((Math.random() - 0.5) * 7.5, (Math.random() - 0.5) * 7.5, (Math.random() - 0.5) * 7.5)
         );
       }
     }
@@ -8767,6 +9170,8 @@ window.startGame();
       brokenAsm.add(strut, wheels);
       brokenAsm.position.copy(worldOrigin);
       brokenAsm.rotation.set(planeGroup.rotation.x + 0.5, planeGroup.rotation.y, planeGroup.rotation.z + 0.3);
+      brokenAsm.userData.propType = 'landingGear';
+      brokenAsm.userData.breakupSection = wheelCount <= 2 ? 'noseGear' : 'mainGear';
       const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(planeGroup.quaternion);
       addDebrisPiece(
         brokenAsm,
@@ -9334,8 +9739,8 @@ window.startGame();
               }
             }
           );
-          // Flatten the building the aircraft just hit, leaving rubble on the crater.
-          if (destroyBuilding(buildingHit)) spawnBuildingRubble(buildingHit, 40);
+          // Topple & explode the upper portion of the building above the impact point while keeping the base standing
+          destroyBuildingUpperSection(buildingHit, planeGroup.position.y, direction);
         }
         const mountainHit = !crashState.active ? findMountainImpact(planeGroup.position) : null;
         if (mountainHit) {
@@ -10139,11 +10544,12 @@ window.startGame();
         };
       },
       debrisSample() {
-        return crashDebris.slice(0, 12).map((p) => ({
+        return crashDebris.slice(0, 32).map((p) => ({
           y: Number(p.mesh.position.y.toFixed(2)),
           x: Number(p.mesh.position.x.toFixed(1)),
           z: Number(p.mesh.position.z.toFixed(1)),
           section: p.mesh.userData && p.mesh.userData.breakupSection ? p.mesh.userData.breakupSection : null,
+          propType: p.mesh.userData && p.mesh.userData.propType ? p.mesh.userData.propType : null,
           childCount: p.mesh.children ? p.mesh.children.length : 0,
           inWater: p.inWater
         }));
@@ -10212,6 +10618,7 @@ window.startGame();
       },
       fallenToppleList() {
         return fallenTopples.map((item) => ({
+          kind: item.kind || 'prop',
           x: +item.mesh.position.x.toFixed(2),
           y: +item.mesh.position.y.toFixed(2),
           z: +item.mesh.position.z.toFixed(2),

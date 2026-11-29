@@ -732,8 +732,8 @@
     </div>
     <div class="airport-row">
       <div class="airport-picker" id="airport-picker">
-        <button class="airport-chip active" type="button" data-airport-choice="0" aria-pressed="true">🛫 1号主机场（海滨国际）</button>
-        <button class="airport-chip" type="button" data-airport-choice="1" aria-pressed="false">🛬 2号机场（城市后方）</button>
+        <button class="airport-chip" type="button" data-airport-choice="0" aria-pressed="false">🛫 1号主机场（海滨国际）</button>
+        <button class="airport-chip active" type="button" data-airport-choice="1" aria-pressed="true">🛬 2号机场（城市后方）</button>
       </div>
       <button id="start-env-btn" type="button" class="env-trigger-btn">☀️ 晴天 · 13:00（调整天气/时间）</button>
     </div>
@@ -3031,7 +3031,7 @@ if (!THREE.GLTFLoader) {
       { key: 'main', name: '1号主机场（海滨国际）', x: 0, z: 0, length: runwayLength, width: runwayWidth, startYaw: 0 },
       { key: 'north', name: '2号机场（城市后方）', x: 1000, z: -23200, length: 5600, width: 120, startYaw: Math.PI }
     ];
-    let selectedAirportIndex = 0;
+    let selectedAirportIndex = 1;
 
     function getSelectedAirport() {
       return airports[selectedAirportIndex] || airports[0];
@@ -6122,7 +6122,8 @@ if (!THREE.GLTFLoader) {
     let speed = 0;
     let pitch = 0;
     let roll = 0;
-    let yaw = 0;
+    let yaw = initSpawn.yaw;
+    syncCameraToPlaneSpawn();
     let targetThrottle = 0;
     let throttleInput = 0;
     let joyX = 0;

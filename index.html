@@ -889,7 +889,8 @@ console.error('[PlaneGame] Global error:', e.error);
     const gearState = {
       target: 1,
       deploy: 1,
-      noseBroken: false
+      noseBroken: false,
+      allBroken: false
     };
 
     // Camera rig: chase, cockpit, side and top-down views.
@@ -2119,25 +2120,25 @@ function loadPlaneTemplate(config, onProgress) {
 
       if (gearRigParts && !gearRigParts.builtinOnly) {
         const p = gearRigParts;
-        p.nosePivot.visible = visible || gearState.noseBroken;
+        p.nosePivot.visible = !gearState.allBroken && (visible || gearState.noseBroken);
         p.nosePivot.rotation.x = gearState.noseBroken ? 0.12 : -(1 - t) * 1.48;
         const noseScale = gearState.noseBroken ? 1 : (0.55 + t * 0.45);
         p.nosePivot.scale.set(noseScale, noseScale, noseScale);
-        p.noseIntact.visible = !gearState.noseBroken && visible;
-        p.noseBrokenStub.visible = gearState.noseBroken;
-        p.noseTaxiLight.visible = !gearState.noseBroken && t > 0.65;
+        p.noseIntact.visible = !gearState.allBroken && !gearState.noseBroken && visible;
+        p.noseBrokenStub.visible = !gearState.allBroken && gearState.noseBroken;
+        p.noseTaxiLight.visible = !gearState.allBroken && !gearState.noseBroken && t > 0.65;
 
-        const doorAngle = gearState.noseBroken ? 1.15 : t * 1.15;
+        const doorAngle = gearState.allBroken ? 0 : (gearState.noseBroken ? 1.15 : t * 1.15);
         p.noseDoorL.rotation.z = -doorAngle;
         p.noseDoorR.rotation.z = doorAngle;
 
         for (let i = 0; i < p.mainLegs.length; i++) {
           const leg = p.mainLegs[i];
-          leg.pivot.visible = visible;
+          leg.pivot.visible = !gearState.allBroken && visible;
           leg.pivot.rotation.z = -leg.side * (1 - t) * 1.56;
           const s = 0.55 + t * 0.45;
           leg.pivot.scale.set(s, s, s);
-          leg.door.rotation.z = leg.side * (t * 1.12);
+          leg.door.rotation.z = leg.side * (gearState.allBroken ? 0 : t * 1.12);
         }
       }
 
@@ -2152,14 +2153,16 @@ function loadPlaneTemplate(config, onProgress) {
           item.mesh.position.copy(item.origPos).addScaledVector(item.retractVec, 1 - t);
         }
       };
-      applyPartList(modelGearParts.nose, gearState.noseBroken);
-      applyPartList(modelGearParts.main, false);
+      applyPartList(modelGearParts.nose, gearState.noseBroken || gearState.allBroken);
+      applyPartList(modelGearParts.main, gearState.allBroken);
       updateGearStatusLabel();
     }
 
     function updateGearStatusLabel() {
       if (!gearStatusEl) return;
-      if (gearState.noseBroken) {
+      if (gearState.allBroken) {
+        gearStatusEl.textContent = '全部机轮已撞断！无法陆地降落';
+      } else if (gearState.noseBroken) {
         gearStatusEl.textContent = gearState.deploy > 0.5 ? '前轮断裂·主轮展开 (O/P)' : '前起落架已断裂';
       } else if (gearState.deploy > 0.92 && gearState.target === 1) {
         gearStatusEl.textContent = '已放下 · 降落就绪 (O/P)';
@@ -2171,6 +2174,12 @@ function loadPlaneTemplate(config, onProgress) {
     }
 
     function extendLandingGear() {
+      if (gearState.allBroken) {
+        landingNotice = '全部机轮已撞断，无法放下起落架！';
+        landingNoticeTimer = 2.4;
+        updateGearStatusLabel();
+        return;
+      }
       gearState.target = 1;
       playGearSound(true);
       if (gearState.noseBroken) {
@@ -6233,30 +6242,20 @@ if (!THREE.GLTFLoader) {
           spawnAircraftDebris(origin, 0.55);
           spawnImpactCrater(origin.x, origin.z, 9, { overWater: false });
 
-          if (!gearState.noseBroken) {
-            if (!accidentState.type) {
-              startAccident('nosegear');
-            } else {
-              gearState.noseBroken = true;
-              if (gearState.target < 1) gearState.target = 1;
-              gearState.deploy = Math.max(gearState.deploy, 0.9);
-              applyGearVisualState();
-              spawnBrokenNoseGear();
-              playGearSound(false);
-            }
-            landingNotice = '撞上汽车！汽车爆炸并撞断前起落架！';
-            landingNoticeTimer = 3.5;
-            landingState = landingNotice;
-          } else if (gearState.deploy >= 0.45) {
+          if (!gearState.allBroken) {
+            gearState.noseBroken = true;
+            gearState.allBroken = true;
             gearState.target = 0;
             gearState.deploy = 0;
             applyGearVisualState();
+            spawnBrokenAllGear();
             playGearSound(false);
-            landingNotice = '撞上汽车发生爆炸，起落架撞断脱落！';
-            landingNoticeTimer = 3.5;
-            landingState = landingNotice;
           }
-          crashFx.shake = Math.max(crashFx.shake, 0.55);
+          landingNotice = '撞上汽车！汽车爆炸，全部机轮都被撞断了！';
+          landingNoticeTimer = 3.8;
+          landingState = landingNotice;
+          if (startTipEl) startTipEl.textContent = landingNotice;
+          crashFx.shake = Math.max(crashFx.shake, 0.58);
           return;
         }
       }
@@ -7701,6 +7700,7 @@ window.startGame();
       gearState.target = 1;
       gearState.deploy = 1;
       gearState.noseBroken = false;
+      gearState.allBroken = false;
       applyGearVisualState();
       landingNotice = '';
       landingNoticeTimer = 0;
@@ -7990,31 +7990,27 @@ window.startGame();
       };
     }
 
-    function spawnBrokenNoseGear() {
+    function spawnBrokenGearPiece(localOrigin, wheelCount = 2, lateralKick = 0) {
       const p = gearRigParts;
-      const localOrigin = new THREE.Vector3(
-        0,
-        p ? p.bellyY - p.noseDrop * 0.55 : 0.4,
-        p ? p.noseZ : -8
-      );
       const worldOrigin = localOrigin.clone();
       planeGroup.localToWorld(worldOrigin);
 
       const brokenAsm = new THREE.Group();
-      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, p ? p.noseDrop * 0.85 : 1.0, 10), strutMat);
-      const wheels = createWheelAssembly(2, p ? p.wheelR * 0.85 : 0.25, p ? p.wheelR * 0.5 : 0.15);
-      wheels.position.y = -(p ? p.noseDrop * 0.42 : 0.5);
+      const dropH = p ? p.noseDrop * 0.85 : 1.0;
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, dropH, 10), strutMat);
+      const wheels = createWheelAssembly(wheelCount, p ? p.wheelR * 0.85 : 0.25, p ? p.wheelR * 0.5 : 0.15);
+      wheels.position.y = -(dropH * 0.5);
       brokenAsm.add(strut, wheels);
       brokenAsm.position.copy(worldOrigin);
       brokenAsm.rotation.set(planeGroup.rotation.x + 0.5, planeGroup.rotation.y, planeGroup.rotation.z + 0.3);
       const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(planeGroup.quaternion);
       addDebrisPiece(
         brokenAsm,
-        forward.multiplyScalar(Math.max(4, speed * 52)).add(new THREE.Vector3((Math.random() - 0.5) * 4, -9 - Math.random() * 4, (Math.random() - 0.5) * 4)),
+        forward.multiplyScalar(Math.max(4, speed * 52)).add(new THREE.Vector3(lateralKick + (Math.random() - 0.5) * 4, -7 - Math.random() * 4, (Math.random() - 0.5) * 4)),
         new THREE.Vector3(5.2, 2.4, 3.8)
       );
 
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < 12; i++) {
         spawnFxSprite({
           origin: worldOrigin.clone(),
           map: fxSparkTex,
@@ -8038,6 +8034,26 @@ window.startGame();
         maxAge: 1.1,
         opacity: 0.5
       });
+    }
+
+    function spawnBrokenNoseGear() {
+      const p = gearRigParts;
+      const localOrigin = new THREE.Vector3(
+        0,
+        p ? p.bellyY - p.noseDrop * 0.55 : 0.4,
+        p ? p.noseZ : -8
+      );
+      spawnBrokenGearPiece(localOrigin, 2, 0);
+    }
+
+    function spawnBrokenAllGear() {
+      spawnBrokenNoseGear();
+      const p = gearRigParts;
+      const mainY = p ? p.bellyY - (p.mainDrop || 1.0) * 0.5 : 0.35;
+      const mainX = p && p.mainX ? p.mainX : 3.2;
+      const mainZ = p && p.mainZ !== undefined ? p.mainZ : 1.5;
+      spawnBrokenGearPiece(new THREE.Vector3(-mainX, mainY, mainZ), 4, -8);
+      spawnBrokenGearPiece(new THREE.Vector3(mainX, mainY, mainZ), 4, 8);
     }
 
     function startAccident(type) {
@@ -8655,9 +8671,11 @@ window.startGame();
                   craterAt: { x: planeGroup.position.x, z: planeGroup.position.z }
                 });
               } else {
-                const accidentReason = !gearDown
-                  ? '未放起落架，不能降落！机腹触地坠毁，请按 O 放起落架'
-                  : accidentState.type === 'wing'
+                const accidentReason = gearState.allBroken
+                  ? '全部机轮已撞断，不能在陆地降落！机腹触地坠毁'
+                  : !gearDown
+                    ? '未放起落架，不能降落！机腹触地坠毁，请按 O 放起落架'
+                    : accidentState.type === 'wing'
                     ? '机翼断裂，飞机坠毁了'
                     : accidentState.type === 'engine'
                       ? '发动机起火，飞机坠毁了'
@@ -9228,7 +9246,8 @@ window.startGame();
         gear: {
           target: gearState.target,
           deploy: Number(gearState.deploy.toFixed(2)),
-          noseBroken: gearState.noseBroken
+          noseBroken: gearState.noseBroken,
+          allBroken: gearState.allBroken
         },
         environment: {
           weather: envState.weather,
@@ -9408,6 +9427,7 @@ window.startGame();
           target: gearState.target,
           deploy: Number(gearState.deploy.toFixed(2)),
           noseBroken: gearState.noseBroken,
+          allBroken: gearState.allBroken,
           detectedNoseParts: modelGearParts.nose.length,
           detectedMainParts: modelGearParts.main.length
         };

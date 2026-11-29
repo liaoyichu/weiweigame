@@ -7951,13 +7951,12 @@ window.startGame();
 
     function destroyBuildingUpperSection(building, hitY, impactDir) {
       if (!building || building.destroyed) return false;
-      if (!building.parts || !building.parts.length) {
+      if ((!building.parts || !building.parts.length) && (!building.objects || !building.objects.length)) {
         if (destroyBuilding(building)) spawnBuildingRubble(building, 40);
         return true;
       }
 
       building.destroyed = true;
-      building.savedPartMatrices = [];
       const minKeep = Math.min(building.height * 0.25, 14);
       const maxKeep = Math.max(minKeep, building.height * 0.82);
       const cutH = THREE.MathUtils.clamp(hitY, minKeep, maxKeep);
@@ -7970,57 +7969,72 @@ window.startGame();
       const lowerMat = new THREE.Matrix4();
       let hasUpperParts = false;
 
-      for (let i = 0; i < building.parts.length; i++) {
-        const part = building.parts[i];
-        const saved = new THREE.Matrix4();
-        part.mesh.getMatrixAt(part.index, saved);
-        building.savedPartMatrices.push(saved);
+      if (building.parts && building.parts.length) {
+        building.savedPartMatrices = [];
+        for (let i = 0; i < building.parts.length; i++) {
+          const part = building.parts[i];
+          const saved = new THREE.Matrix4();
+          part.mesh.getMatrixAt(part.index, saved);
+          building.savedPartMatrices.push(saved);
 
-        saved.decompose(pos, quat, scale);
-        const pMinY = pos.y - scale.y * 0.5;
-        const pMaxY = pos.y + scale.y * 0.5;
+          saved.decompose(pos, quat, scale);
+          const pMinY = pos.y - scale.y * 0.5;
+          const pMaxY = pos.y + scale.y * 0.5;
 
-        if (pMaxY <= cutH + 0.5) {
-          // Lower part below aircraft hit stays standing intact
-          continue;
+          if (pMaxY <= cutH + 0.5) continue;
+
+          if (part.mesh.instanceColor) {
+            part.mesh.getColorAt(part.index, instCol);
+          } else {
+            instCol.setRGB(1, 1, 1);
+          }
+          const cloneMat = part.mesh.material.clone();
+          if (cloneMat.color) cloneMat.color.multiply(instCol);
+
+          const addUpperMesh = (wy, heightY) => {
+            const m = new THREE.Mesh(part.mesh.geometry, cloneMat);
+            m.userData.ownMaterial = true;
+            m.position.set(pos.x - building.x, wy - cutH, pos.z - building.z);
+            m.quaternion.copy(quat);
+            m.scale.set(scale.x, heightY, scale.z);
+            upperGroup.add(m);
+            hasUpperParts = true;
+          };
+
+          if (pMinY >= cutH - 0.5) {
+            hideInstance(part.mesh, part.index);
+            addUpperMesh(pos.y, scale.y);
+          } else {
+            const lowerH = Math.max(1.5, cutH - pMinY);
+            const lowerY = pMinY + lowerH * 0.5;
+            lowerMat.compose(
+              new THREE.Vector3(pos.x, lowerY, pos.z),
+              quat,
+              new THREE.Vector3(scale.x, lowerH, scale.z)
+            );
+            part.mesh.setMatrixAt(part.index, lowerMat);
+            part.mesh.instanceMatrix.needsUpdate = true;
+
+            const upperH = Math.max(2.0, pMaxY - cutH);
+            const upperY = cutH + upperH * 0.5;
+            addUpperMesh(upperY, upperH);
+          }
         }
-
-        if (part.mesh.instanceColor) {
-          part.mesh.getColorAt(part.index, instCol);
-        } else {
-          instCol.setRGB(1, 1, 1);
-        }
-        const cloneMat = part.mesh.material.clone();
-        if (cloneMat.color) cloneMat.color.multiply(instCol);
-
-        const addUpperMesh = (wy, heightY) => {
-          const m = new THREE.Mesh(part.mesh.geometry, cloneMat);
-          m.userData.ownMaterial = true;
-          m.position.set(pos.x - building.x, wy - cutH, pos.z - building.z);
-          m.quaternion.copy(quat);
-          m.scale.set(scale.x, heightY, scale.z);
-          upperGroup.add(m);
+      } else if (building.objects && building.objects.length) {
+        // Standalone building meshes (e.g. airport terminals / control towers)
+        const objBox = new THREE.Box3();
+        const objSize = new THREE.Vector3();
+        for (let i = 0; i < building.objects.length; i++) {
+          const obj = building.objects[i];
+          obj.updateMatrixWorld(true);
+          objBox.setFromObject(obj);
+          objBox.getSize(objSize);
+          if (objBox.max.y <= cutH + 0.5) continue;
+          const clone = obj.clone();
+          clone.position.set(obj.position.x - building.x, obj.position.y - cutH, obj.position.z - building.z);
+          upperGroup.add(clone);
+          obj.visible = false;
           hasUpperParts = true;
-        };
-
-        if (pMinY >= cutH - 0.5) {
-          hideInstance(part.mesh, part.index);
-          addUpperMesh(pos.y, scale.y);
-        } else {
-          // Tier straddles cutH: keep lower portion standing, put sliced upper section into toppling group
-          const lowerH = Math.max(1.5, cutH - pMinY);
-          const lowerY = pMinY + lowerH * 0.5;
-          lowerMat.compose(
-            new THREE.Vector3(pos.x, lowerY, pos.z),
-            quat,
-            new THREE.Vector3(scale.x, lowerH, scale.z)
-          );
-          part.mesh.setMatrixAt(part.index, lowerMat);
-          part.mesh.instanceMatrix.needsUpdate = true;
-
-          const upperH = Math.max(2.0, pMaxY - cutH);
-          const upperY = cutH + upperH * 0.5;
-          addUpperMesh(upperY, upperH);
         }
       }
 
@@ -8030,9 +8044,9 @@ window.startGame();
         return true;
       }
 
-      // Immediate explosion & concrete smoke burst right at the building cut seam
+      // Immediate explosion & bright fireburst right at the building cut seam
       const seamPos = new THREE.Vector3(building.x, cutH, building.z);
-      spawnAircraftExplosion(seamPos, 0.95);
+      spawnAircraftExplosion(seamPos, 1.05);
 
       const fallDir = new THREE.Vector3(impactDir.x, 0, impactDir.z);
       if (fallDir.lengthSq() < 1e-4) fallDir.set(0, 0, -1);
@@ -8044,18 +8058,18 @@ window.startGame();
         group: upperGroup,
         pivotOrigin: seamPos,
         fallDir,
-        initialVel: fallDir.clone().multiplyScalar(12).add(new THREE.Vector3(0, 2, 0)),
+        initialVel: fallDir.clone().multiplyScalar(14).add(new THREE.Vector3(0, 2, 0)),
         restOffset: Math.min(18, Math.max(6, upperHalfSpan)),
         targetTilt: Math.PI * 0.49,
-        initialAngVel: 0.72,
-        gravityTorque: 3.9,
-        gravityY: 22,
+        initialAngVel: 1.05,
+        gravityTorque: 5.2,
+        gravityY: 24,
         kind: 'building',
         onFallTick: (item, dt) => {
           item.fxTimer -= dt;
           if (!item.settledTilt && item.fxTimer <= 0) {
-            item.fxTimer = 0.16;
-            const sampleH = upperHeightEst * (0.25 + Math.random() * 0.55);
+            item.fxTimer = 0.14;
+            const sampleH = upperHeightEst * (0.2 + Math.random() * 0.6);
             const burstPos = new THREE.Vector3((Math.random() - 0.5) * upperHalfSpan, sampleH, (Math.random() - 0.5) * upperHalfSpan)
               .applyQuaternion(item.mesh.quaternion)
               .add(item.mesh.position);
@@ -8064,10 +8078,10 @@ window.startGame();
               map: fxFireTex,
               colorStart: 0xffe28a,
               colorEnd: 0xc92a0a,
-              scale: 12,
-              endScale: 28,
-              maxAge: 0.42 + Math.random() * 0.2,
-              opacity: 0.9,
+              scale: 13,
+              endScale: 30,
+              maxAge: 0.45 + Math.random() * 0.2,
+              opacity: 0.92,
               additive: true,
               velocity: new THREE.Vector3((Math.random() - 0.5) * 8, 6 + Math.random() * 8, (Math.random() - 0.5) * 8),
               riseAccel: 2
@@ -8078,9 +8092,9 @@ window.startGame();
               colorStart: 0x4b4e52,
               colorEnd: 0x1b1d20,
               scale: 16,
-              endScale: 48,
+              endScale: 46,
               maxAge: 1.8 + Math.random() * 0.9,
-              opacity: 0.62,
+              opacity: 0.58,
               fadeIn: true,
               velocity: new THREE.Vector3((Math.random() - 0.5) * 6, 8 + Math.random() * 8, (Math.random() - 0.5) * 6),
               riseAccel: 2
@@ -8088,19 +8102,36 @@ window.startGame();
           }
         },
         onTipLand: (item) => {
-          const tipPos = new THREE.Vector3(0, upperHeightEst * 0.65, 0)
+          const tipPos = new THREE.Vector3(0, upperHeightEst * 0.62, 0)
             .applyQuaternion(item.mesh.quaternion)
             .add(item.mesh.position);
           tipPos.y = Math.max(1.5, terrainHeightAt(tipPos.x, tipPos.z) + 2);
-          spawnAircraftExplosion(tipPos, 1.35);
-          spawnShockwave(tipPos, 38);
-          crashFx.shake = Math.max(crashFx.shake, 0.85);
+          spawnAircraftExplosion(tipPos, 1.85);
+          spawnShockwave(tipPos, 46);
+          crashFx.shake = Math.max(crashFx.shake, 0.95);
+          for (let k = 0; k < 14; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 8 + Math.random() * 24;
+            spawnFxSprite({
+              origin: tipPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 14, 2, (Math.random() - 0.5) * 14)),
+              map: fxFireTex,
+              colorStart: 0xfff0aa,
+              colorEnd: 0xb82206,
+              scale: 14 + Math.random() * 10,
+              endScale: 38 + Math.random() * 20,
+              maxAge: 0.6 + Math.random() * 0.4,
+              opacity: 0.94,
+              additive: true,
+              velocity: new THREE.Vector3(Math.cos(ang) * spd, 8 + Math.random() * 18, Math.sin(ang) * spd),
+              riseAccel: 6
+            });
+          }
           activeSiteFires.push({
             origin: tipPos.clone(),
             age: 0,
             maxAge: 14,
             timer: 0,
-            scale: 1.4
+            scale: 1.5
           });
         }
       });
@@ -8664,6 +8695,7 @@ window.startGame();
       crashState.focus.set(0, 0, 0);
       crashState.overWater = false;
       crashState.breakupView = false;
+      crashState.buildingTopple = false;
       crashState.sinking = false;
       crashState.sinkSpeed = 0;
       crashFx.flash = 0;
@@ -9673,6 +9705,7 @@ window.startGame();
       crashState.focus.copy(crashOrigin);
       crashState.overWater = overWater;
       crashState.breakupView = Boolean(!overWater && options.breakup);
+      crashState.buildingTopple = Boolean(!overWater && options.buildingTopple);
       crashState.sinking = overWater;
       crashState.sinkSpeed = 0;
       crashState.sinkYaw = yaw;
@@ -9720,8 +9753,14 @@ window.startGame();
           }
         } else {
           planeVisual.visible = false;
-          spawnCrashExplosion(crashOrigin, crashIntensity);
-          spawnCrashDebris(crashOrigin, yaw, crashIntensity, {});
+          if (options.buildingTopple) {
+            spawnAircraftBreakupSections(crashOrigin, yaw, crashIntensity, { falling: true });
+            crashFx.shake = Math.max(crashFx.shake, 0.85);
+            crashFx.flash = Math.max(crashFx.flash, 0.6);
+          } else {
+            spawnCrashExplosion(crashOrigin, crashIntensity);
+            spawnCrashDebris(crashOrigin, yaw, crashIntensity, {});
+          }
         }
         spawnShockwave(crashOrigin, crashIntensity);
         if (options.craterAt) {
@@ -9745,9 +9784,11 @@ window.startGame();
       if (startScreenEl) startScreenEl.style.display = 'none';
       if (startTipEl) startTipEl.textContent = `${reason}，点击重新开始`;
       setStartButtonLoadingState(false);
-      const camOffset = crashState.breakupView ? new THREE.Vector3(64, 28, 72) : new THREE.Vector3(96, 56, 112);
+      const camOffset = crashState.buildingTopple
+        ? new THREE.Vector3(124, 62, 138)
+        : (crashState.breakupView ? new THREE.Vector3(64, 28, 72) : new THREE.Vector3(96, 56, 112));
       camera.position.copy(crashState.focus.clone().add(camOffset));
-      camera.lookAt(crashState.focus.clone().add(new THREE.Vector3(0, 6, 0)));
+      camera.lookAt(crashState.focus.clone().add(new THREE.Vector3(0, crashState.buildingTopple ? -Math.min(40, crashState.focus.y * 0.25) : 6, 0)));
       playCrashSound();
     }
 
@@ -10013,6 +10054,7 @@ window.startGame();
             visualOrigin,
             {
               mode: noseFirst ? 'nose' : 'side',
+              buildingTopple: true,
               craterAt: {
                 x: buildingHit.x,
                 z: buildingHit.z,
@@ -10566,7 +10608,8 @@ window.startGame();
         crashFx.flash = Math.max(0, crashFx.flash - dt * 1.7);
         crashFx.shake = Math.max(0, crashFx.shake - dt * 1.8);
         if (crashFlashEl) crashFlashEl.style.opacity = String(Math.min(1, crashFx.flash * 0.95));
-        if (!crashState.restartReady && crashState.timer > (crashState.overWater ? 3.0 : 1.15)) {
+        const restartDelay = crashState.overWater ? 3.0 : (crashState.buildingTopple ? 2.8 : 1.15);
+        if (!crashState.restartReady && crashState.timer > restartDelay) {
           crashState.restartReady = true;
           if (startScreenEl) startScreenEl.style.display = 'flex';
           setFlightControlsVisible(false);
@@ -10594,12 +10637,17 @@ window.startGame();
       if (crashState.active) {
         setCockpitFrameVisible(false);
         const crashFocus = crashState.focus;
-        const camOffset = crashState.breakupView ? new THREE.Vector3(64, 28, 72) : new THREE.Vector3(96, 56, 112);
+        const camOffset = crashState.buildingTopple
+          ? new THREE.Vector3(124, 62, 138)
+          : (crashState.breakupView ? new THREE.Vector3(64, 28, 72) : new THREE.Vector3(96, 56, 112));
         const crashTarget = crashFocus.clone().add(camOffset);
         camera.position.lerp(crashTarget.add(shakeOffset), 0.1);
+        const lookYOffset = crashState.buildingTopple
+          ? -Math.min(40, crashFocus.y * 0.25)
+          : (crashState.breakupView ? 4 : 9);
         camera.lookAt(crashFocus.clone().add(new THREE.Vector3(
           shakeOffset.x * 0.25,
-          (crashState.breakupView ? 4 : 9) + shakeOffset.y * 0.2,
+          lookYOffset + shakeOffset.y * 0.2,
           shakeOffset.z * 0.25
         )));
       } else {

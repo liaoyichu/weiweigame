@@ -4818,16 +4818,13 @@ if (!THREE.GLTFLoader) {
     }
 
     const treeCount = 1350;
-    const treeTrunkPool = createInstancedPool(
-      new THREE.CylinderGeometry(1.1, 1.8, 1, 6),
-      new THREE.MeshStandardMaterial({ color: 0x5c422c, roughness: 0.92 }),
-      treeCount
-    );
-    const treeCrownPool = createInstancedPool(
-      createBroadleafCrownGeometry(),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, flatShading: true }),
-      treeCount
-    );
+    const trees = [];
+    const treeTrunkGeo = new THREE.CylinderGeometry(1.1, 1.8, 1, 6);
+    const treeTrunkMat = new THREE.MeshStandardMaterial({ color: 0x5c422c, roughness: 0.92 });
+    const broadleafCrownGeo = createBroadleafCrownGeometry();
+    const treeCrownMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, flatShading: true });
+    const treeTrunkPool = createInstancedPool(treeTrunkGeo, treeTrunkMat, treeCount);
+    const treeCrownPool = createInstancedPool(broadleafCrownGeo, treeCrownMat, treeCount);
     for (let g = 0; g < 225; g++) {
       const center = sampleGroundPoint(runwayHalfW + 340, runwayHalfL + 500, 24000);
       const groveSize = 4 + (g % 4);
@@ -4838,31 +4835,55 @@ if (!THREE.GLTFLoader) {
         if (isNearRoad(px, pz, 60) || overlapsExistingBuilding(px, pz, 30, 30)) continue;
         const h = 22 + Math.random() * 28;
         const r = 13 + Math.random() * 14;
+        const crownYScale = r * (0.85 + Math.random() * 0.35);
+        const crownRotY = Math.random() * Math.PI;
+        const crownColor = new THREE.Color().setHSL(0.27 + Math.random() * 0.08, 0.46 + Math.random() * 0.16, 0.24 + Math.random() * 0.12);
         const gy = terrainHeightAt(px, pz);
-        pushPoolInstance(treeTrunkPool, new THREE.Vector3(px, gy + h * 0.35, pz), new THREE.Vector3(1.6, h * 0.7, 1.6), 0);
-        pushPoolInstance(
+        const trunkH = h * 0.7;
+        const crownCenterY = gy + h * 0.88;
+        const trunkInst = pushPoolInstance(treeTrunkPool, new THREE.Vector3(px, gy + h * 0.35, pz), new THREE.Vector3(1.6, trunkH, 1.6), 0);
+        const crownInst = pushPoolInstance(
           treeCrownPool,
-          new THREE.Vector3(px, gy + h * 0.88, pz),
-          new THREE.Vector3(r, r * (0.85 + Math.random() * 0.35), r),
-          Math.random() * Math.PI,
-          new THREE.Color().setHSL(0.27 + Math.random() * 0.08, 0.46 + Math.random() * 0.16, 0.24 + Math.random() * 0.12)
+          new THREE.Vector3(px, crownCenterY, pz),
+          new THREE.Vector3(r, crownYScale, r),
+          crownRotY,
+          crownColor
         );
+        if (trunkInst && crownInst) {
+          trees.push({
+            kind: 'broadleaf',
+            trunkPool: treeTrunkPool,
+            crownPool: treeCrownPool,
+            trunkIndex: trunkInst.index,
+            crownIndex: crownInst.index,
+            x: px,
+            baseY: gy,
+            z: pz,
+            trunkH,
+            trunkScaleXZ: 1.6,
+            trunkRotY: 0,
+            crownY: crownCenterY,
+            crownScale: new THREE.Vector3(r, crownYScale, r),
+            crownRotY,
+            color: crownColor.clone(),
+            topY: crownCenterY + crownYScale * 0.95,
+            hitRadius: Math.max(12.5, Math.min(20, r * 0.55 + 7.5)),
+            cut: false,
+            cutHeight: trunkH
+          });
+        }
       }
     }
     finalizePool(treeTrunkPool);
     finalizePool(treeCrownPool);
 
     const palmCount = 260;
-    const palmTrunkPool = createInstancedPool(
-      new THREE.CylinderGeometry(0.85, 1.65, 1, 6),
-      new THREE.MeshStandardMaterial({ color: 0x73563c, roughness: 0.9 }),
-      palmCount
-    );
-    const palmHeadPool = createInstancedPool(
-      createPalmCrownGeometry(),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, side: THREE.DoubleSide }),
-      palmCount
-    );
+    const palmTrunkGeo = new THREE.CylinderGeometry(0.85, 1.65, 1, 6);
+    const palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x73563c, roughness: 0.9 });
+    const palmCrownGeo = createPalmCrownGeometry();
+    const palmHeadMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, side: THREE.DoubleSide });
+    const palmTrunkPool = createInstancedPool(palmTrunkGeo, palmTrunkMat, palmCount);
+    const palmHeadPool = createInstancedPool(palmCrownGeo, palmHeadMat, palmCount);
     for (let i = 0; i < palmCount; i++) {
       let px, pz, py;
       if (i < 210) {
@@ -4879,14 +4900,42 @@ if (!THREE.GLTFLoader) {
       }
       if (isInsideAirport(px, pz, 550)) continue;
       const h = 24 + Math.random() * 16;
-      pushPoolInstance(palmTrunkPool, new THREE.Vector3(px, py + h * 0.5, pz), new THREE.Vector3(1.15, h, 1.15), Math.random() * Math.PI);
-      pushPoolInstance(
+      const trunkRotY = Math.random() * Math.PI;
+      const crownW = 12 + Math.random() * 5;
+      const crownH = 10 + Math.random() * 4;
+      const crownRotY = Math.random() * Math.PI;
+      const palmColor = new THREE.Color().setHSL(0.28 + Math.random() * 0.05, 0.54, 0.34 + Math.random() * 0.08);
+      const trunkInst = pushPoolInstance(palmTrunkPool, new THREE.Vector3(px, py + h * 0.5, pz), new THREE.Vector3(1.15, h, 1.15), trunkRotY);
+      const crownInst = pushPoolInstance(
         palmHeadPool,
         new THREE.Vector3(px, py + h + 0.8, pz),
-        new THREE.Vector3(12 + Math.random() * 5, 10 + Math.random() * 4, 12 + Math.random() * 5),
-        Math.random() * Math.PI,
-        new THREE.Color().setHSL(0.28 + Math.random() * 0.05, 0.54, 0.34 + Math.random() * 0.08)
+        new THREE.Vector3(crownW, crownH, crownW),
+        crownRotY,
+        palmColor
       );
+      if (trunkInst && crownInst) {
+        trees.push({
+          kind: 'palm',
+          trunkPool: palmTrunkPool,
+          crownPool: palmHeadPool,
+          trunkIndex: trunkInst.index,
+          crownIndex: crownInst.index,
+          x: px,
+          baseY: py,
+          z: pz,
+          trunkH: h,
+          trunkScaleXZ: 1.15,
+          trunkRotY,
+          crownY: py + h + 0.8,
+          crownScale: new THREE.Vector3(crownW, crownH, crownW),
+          crownRotY,
+          color: palmColor.clone(),
+          topY: py + h + 0.8 + crownH * 0.35,
+          hitRadius: 12.5,
+          cut: false,
+          cutHeight: h
+        });
+      }
     }
     finalizePool(palmTrunkPool);
     finalizePool(palmHeadPool);
@@ -4978,6 +5027,8 @@ if (!THREE.GLTFLoader) {
       emissiveIntensity: 1.0,
       roughness: 0.3
     });
+    const poleUpperGeo = new THREE.CylinderGeometry(0.42, 0.5, 1, 8);
+    const bulbUpperGeo = new THREE.SphereGeometry(1.4, 8, 8);
     const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.42, 0.58, 1, 8), poleMat, lightCount);
     const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(1.4, 10, 10), bulbMat, lightCount);
     for (let i = 0; i < lightCount; i++) {
@@ -6129,6 +6180,29 @@ if (!THREE.GLTFLoader) {
       }
     }
 
+    const fallenToppleGroup = new THREE.Group();
+    scene.add(fallenToppleGroup);
+    const fallenTopples = [];
+    const MAX_FALLEN_TOPPLES = 72;
+
+    function disposeFallenToppleGroup(group) {
+      if (!group) return;
+      group.traverse((child) => {
+        if (child.userData && child.userData.ownMaterial && child.material) {
+          child.material.dispose();
+        }
+      });
+    }
+
+    function clearFallenTopples() {
+      while (fallenToppleGroup.children.length) {
+        const piece = fallenToppleGroup.children[0];
+        fallenToppleGroup.remove(piece);
+        disposeFallenToppleGroup(piece);
+      }
+      fallenTopples.length = 0;
+    }
+
     function restoreStreetLights() {
       for (let i = 0; i < streetLights.length; i++) {
         const sl = streetLights[i];
@@ -6150,10 +6224,137 @@ if (!THREE.GLTFLoader) {
       bulbs.instanceMatrix.needsUpdate = true;
     }
 
+    function restoreTrees() {
+      let dirtyBroadleaf = false;
+      let dirtyPalm = false;
+      for (let i = 0; i < trees.length; i++) {
+        const t = trees[i];
+        if (!t.cut) continue;
+        t.cut = false;
+        t.cutHeight = t.trunkH;
+        instanceDummy.position.set(t.x, t.baseY + t.trunkH * 0.5, t.z);
+        instanceDummy.scale.set(t.trunkScaleXZ, t.trunkH, t.trunkScaleXZ);
+        instanceDummy.rotation.set(0, t.trunkRotY, 0);
+        instanceDummy.updateMatrix();
+        t.trunkPool.mesh.setMatrixAt(t.trunkIndex, instanceDummy.matrix);
+
+        instanceDummy.position.set(t.x, t.crownY, t.z);
+        instanceDummy.scale.copy(t.crownScale);
+        instanceDummy.rotation.set(0, t.crownRotY, 0);
+        instanceDummy.updateMatrix();
+        t.crownPool.mesh.setMatrixAt(t.crownIndex, instanceDummy.matrix);
+        if (t.kind === 'palm') dirtyPalm = true;
+        else dirtyBroadleaf = true;
+      }
+      if (dirtyBroadleaf) {
+        treeTrunkPool.mesh.instanceMatrix.needsUpdate = true;
+        treeCrownPool.mesh.instanceMatrix.needsUpdate = true;
+      }
+      if (dirtyPalm) {
+        palmTrunkPool.mesh.instanceMatrix.needsUpdate = true;
+        palmHeadPool.mesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+
     function restoreCars() {
       for (let i = 0; i < cars.length; i++) {
         cars[i].destroyed = false;
         cars[i].mesh.visible = true;
+      }
+    }
+
+    function computeImpactFallVectors(objX, objZ) {
+      const forwardXZ = new THREE.Vector3(0, 0, -1).applyQuaternion(planeGroup.quaternion);
+      forwardXZ.y = 0;
+      if (forwardXZ.lengthSq() < 1e-4) forwardXZ.set(0, 0, -1);
+      else forwardXZ.normalize();
+      const rightXZ = new THREE.Vector3(-forwardXZ.z, 0, forwardXZ.x);
+      const offsetDot = (objX - planeGroup.position.x) * rightXZ.x + (objZ - planeGroup.position.z) * rightXZ.z;
+      const sideSign = offsetDot >= 0 ? 1 : -1;
+      const fallDir = forwardXZ.clone().multiplyScalar(0.6).addScaledVector(rightXZ, sideSign * 0.8).normalize();
+      const knockSpeed = THREE.MathUtils.clamp(speed * 7.5, 5, 13.5);
+      const initialVel = fallDir.clone().multiplyScalar(knockSpeed);
+      initialVel.y = 2.2 + Math.random() * 1.4;
+      return { fallDir, initialVel };
+    }
+
+    function spawnTopplingSegment({ group, pivotOrigin, fallDir, initialVel, restOffset = 0.6, targetTilt = Math.PI * 0.5, onTipLand = null }) {
+      const tiltAxis = new THREE.Vector3(fallDir.z, 0, -fallDir.x);
+      if (tiltAxis.lengthSq() < 1e-4) tiltAxis.set(-1, 0, 0);
+      else tiltAxis.normalize();
+
+      group.position.copy(pivotOrigin);
+      group.quaternion.setFromAxisAngle(tiltAxis, 0.06);
+      fallenToppleGroup.add(group);
+      fallenTopples.push({
+        mesh: group,
+        tiltAxis,
+        tiltAngle: 0.06,
+        angVel: 2.3 + Math.min(1.9, speed * 0.8),
+        targetTilt,
+        velocity: initialVel,
+        restOffset,
+        settledTilt: false,
+        settledPos: false,
+        impactDustDone: false,
+        onTipLand
+      });
+      while (fallenTopples.length > MAX_FALLEN_TOPPLES) {
+        const oldest = fallenTopples.shift();
+        fallenToppleGroup.remove(oldest.mesh);
+        disposeFallenToppleGroup(oldest.mesh);
+      }
+    }
+
+    function updateFallingTopples(dt) {
+      for (let i = 0; i < fallenTopples.length; i++) {
+        const item = fallenTopples[i];
+        if (item.settledTilt && item.settledPos) continue;
+
+        if (!item.settledTilt) {
+          item.angVel += 6.8 * Math.sin(Math.max(0.18, item.tiltAngle)) * dt;
+          item.tiltAngle += item.angVel * dt;
+          if (item.tiltAngle >= item.targetTilt) {
+            item.tiltAngle = item.targetTilt;
+            if (!item.impactDustDone) {
+              item.impactDustDone = true;
+              if (typeof item.onTipLand === 'function') item.onTipLand(item);
+            }
+            if (item.angVel > 1.35) {
+              item.angVel = -item.angVel * 0.16;
+            } else {
+              item.angVel = 0;
+              item.settledTilt = true;
+            }
+          }
+          item.mesh.quaternion.setFromAxisAngle(item.tiltAxis, item.tiltAngle);
+        }
+
+        if (!item.settledPos) {
+          const pos = item.mesh.position;
+          const wet = isOverWater(pos.x, pos.z);
+          const groundY = wet ? waterLevelAt(pos.x, pos.z) : Math.max(0.15, terrainHeightAt(pos.x, pos.z));
+          const floorY = groundY + item.restOffset;
+
+          item.velocity.y -= 24 * dt;
+          pos.addScaledVector(item.velocity, dt);
+          const drag = Math.exp(-(pos.y <= floorY + 0.2 ? 6.5 : 1.5) * dt);
+          item.velocity.x *= drag;
+          item.velocity.z *= drag;
+
+          if (pos.y <= floorY) {
+            pos.y = floorY;
+            if (Math.abs(item.velocity.y) > 2.2) {
+              item.velocity.y = -item.velocity.y * 0.14;
+            } else {
+              item.velocity.y = 0;
+            }
+            if (Math.abs(item.velocity.y) < 0.05 && Math.hypot(item.velocity.x, item.velocity.z) < 0.35) {
+              item.velocity.set(0, 0, 0);
+              item.settledPos = true;
+            }
+          }
+        }
       }
     }
 
@@ -6177,18 +6378,36 @@ if (!THREE.GLTFLoader) {
       bulbs.setMatrixAt(sl.index, instanceDummy.matrix);
       bulbs.instanceMatrix.needsUpdate = true;
 
-      // Spawn the sliced upper pole + lamp flying off in the aircraft's flight path
+      // Build upper pole + lamp pivoted at the cut point so it visibly topples & falls down
       const upperLen = Math.max(3, sl.height - cutH);
       const severed = new THREE.Group();
-      const upperPole = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, upperLen, 8), poleMat);
-      const upperBulb = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 8), bulbMat);
-      upperBulb.position.y = upperLen * 0.5 + 0.6;
+      const upperPole = new THREE.Mesh(poleUpperGeo, poleMat);
+      upperPole.scale.set(1, upperLen, 1);
+      upperPole.position.y = upperLen * 0.5;
+      const upperBulb = new THREE.Mesh(bulbUpperGeo, bulbMat);
+      upperBulb.position.y = upperLen + 0.6;
       severed.add(upperPole, upperBulb);
-      severed.position.set(sl.x, cutH + upperLen * 0.5, sl.z);
 
-      const flyDir = new THREE.Vector3(0, 0, -1).applyQuaternion(planeGroup.quaternion);
-      const throwVel = flyDir.multiplyScalar(Math.max(18, speed * 55)).add(new THREE.Vector3((Math.random() - 0.5) * 10, 12 + Math.random() * 8, (Math.random() - 0.5) * 10));
-      addDebrisPiece(severed, throwVel, new THREE.Vector3(4 + Math.random() * 4, (Math.random() - 0.5) * 4, 4 + Math.random() * 4));
+      const { fallDir, initialVel } = computeImpactFallVectors(sl.x, sl.z);
+      spawnTopplingSegment({
+        group: severed,
+        pivotOrigin: new THREE.Vector3(sl.x, cutH, sl.z),
+        fallDir,
+        initialVel,
+        restOffset: 0.52,
+        targetTilt: Math.PI * 0.5,
+        onTipLand: (item) => {
+          const tipPos = new THREE.Vector3(0, upperLen, 0).applyQuaternion(item.mesh.quaternion).add(item.mesh.position);
+          spawnSmokePuff(tipPos, {
+            colorStart: 0xd0d7df,
+            colorEnd: 0x7c858f,
+            scale: 1.8,
+            endScale: 6.5,
+            maxAge: 0.85,
+            opacity: 0.36
+          });
+        }
+      });
 
       const sparkOrigin = new THREE.Vector3(sl.x, cutH + 0.3, sl.z);
       for (let k = 0; k < 12; k++) {
@@ -6209,7 +6428,94 @@ if (!THREE.GLTFLoader) {
       }
       crashFx.shake = Math.max(crashFx.shake, 0.16);
       playGearSound(false);
-      landingNotice = '撞到路灯！路灯已被切断';
+      landingNotice = '撞到路灯！路灯上半截倒下了';
+      landingNoticeTimer = 2.0;
+    }
+
+    function spawnTreeLeafBurst(origin, count = 10, spread = 14) {
+      for (let k = 0; k < count; k++) {
+        const isWood = k < Math.max(2, Math.floor(count * 0.25));
+        spawnFxSprite({
+          origin: origin.clone().add(new THREE.Vector3((Math.random() - 0.5) * 3, Math.random() * 2, (Math.random() - 0.5) * 3)),
+          map: fxSmokeTex,
+          colorStart: isWood ? 0x7c5838 : 0x528836,
+          colorEnd: isWood ? 0x4b331f : 0x2d501c,
+          scale: isWood ? 1.8 : 2.8,
+          endScale: isWood ? 3.8 : 7.5,
+          maxAge: 0.65 + Math.random() * 0.45,
+          opacity: 0.72,
+          velocity: new THREE.Vector3((Math.random() - 0.5) * spread, 3 + Math.random() * 9, (Math.random() - 0.5) * spread),
+          gravity: 14,
+          riseAccel: 0
+        });
+      }
+    }
+
+    function cutTree(t, hitY) {
+      if (!t || t.cut) return;
+      t.cut = true;
+      const relHitY = hitY - t.baseY;
+      const cutH = THREE.MathUtils.clamp(relHitY, 2.5, t.trunkH * 0.78);
+      t.cutHeight = cutH;
+
+      // Shorten standing trunk stump and hide original instanced canopy
+      instanceDummy.position.set(t.x, t.baseY + cutH * 0.5, t.z);
+      instanceDummy.scale.set(t.trunkScaleXZ, cutH, t.trunkScaleXZ);
+      instanceDummy.rotation.set(0, t.trunkRotY, 0);
+      instanceDummy.updateMatrix();
+      t.trunkPool.mesh.setMatrixAt(t.trunkIndex, instanceDummy.matrix);
+      t.trunkPool.mesh.instanceMatrix.needsUpdate = true;
+
+      instanceDummy.position.set(t.x, -160, t.z);
+      instanceDummy.scale.set(0, 0, 0);
+      instanceDummy.updateMatrix();
+      t.crownPool.mesh.setMatrixAt(t.crownIndex, instanceDummy.matrix);
+      t.crownPool.mesh.instanceMatrix.needsUpdate = true;
+
+      // Build upper trunk + leafy crown pivoted at the cut point so it topples & falls onto the ground
+      const upperTrunkLen = Math.max(2.5, t.trunkH - cutH);
+      const severed = new THREE.Group();
+      const upperTrunk = new THREE.Mesh(
+        t.kind === 'palm' ? palmTrunkGeo : treeTrunkGeo,
+        t.kind === 'palm' ? palmTrunkMat : treeTrunkMat
+      );
+      upperTrunk.scale.set(t.trunkScaleXZ, upperTrunkLen, t.trunkScaleXZ);
+      upperTrunk.rotation.y = t.trunkRotY;
+      upperTrunk.position.y = upperTrunkLen * 0.5;
+
+      const crownTint = t.color.clone().multiply(t.crownPool.mesh.material.color);
+      const fallenCrownMat = new THREE.MeshStandardMaterial({
+        color: crownTint,
+        roughness: t.kind === 'palm' ? 0.78 : 0.88,
+        flatShading: t.kind !== 'palm',
+        side: t.kind === 'palm' ? THREE.DoubleSide : THREE.FrontSide
+      });
+      const upperCrown = new THREE.Mesh(t.kind === 'palm' ? palmCrownGeo : broadleafCrownGeo, fallenCrownMat);
+      upperCrown.userData.ownMaterial = true;
+      upperCrown.scale.copy(t.crownScale);
+      upperCrown.rotation.y = t.crownRotY;
+      upperCrown.position.y = Math.max(upperTrunkLen * 0.85, t.crownY - (t.baseY + cutH));
+      severed.add(upperTrunk, upperCrown);
+
+      const cutOrigin = new THREE.Vector3(t.x, t.baseY + cutH, t.z);
+      const { fallDir, initialVel } = computeImpactFallVectors(t.x, t.z);
+      spawnTopplingSegment({
+        group: severed,
+        pivotOrigin: cutOrigin,
+        fallDir,
+        initialVel,
+        restOffset: t.kind === 'palm' ? 1.15 : 1.5,
+        targetTilt: Math.PI * 0.48,
+        onTipLand: (item) => {
+          const tipPos = new THREE.Vector3(0, upperCrown.position.y, 0).applyQuaternion(item.mesh.quaternion).add(item.mesh.position);
+          spawnTreeLeafBurst(tipPos, 9, 12);
+        }
+      });
+
+      spawnTreeLeafBurst(cutOrigin, 12, 16);
+      crashFx.shake = Math.max(crashFx.shake, 0.2);
+      playGearSound(false);
+      landingNotice = '撞到树木！树上半段断裂倒下了';
       landingNoticeTimer = 2.0;
     }
 
@@ -6222,6 +6528,26 @@ if (!THREE.GLTFLoader) {
         const dist = Math.hypot(planeGroup.position.x - sl.x, planeGroup.position.z - sl.z);
         if (dist < 11.5) {
           cutStreetLight(sl, planeGroup.position.y);
+        }
+      }
+    }
+
+    function checkTreeCollision() {
+      if (crashState.active || !gameStarted) return;
+      const px = planeGroup.position.x;
+      const py = planeGroup.position.y;
+      const pz = planeGroup.position.z;
+      if (py > 95) return;
+      for (let i = 0; i < trees.length; i++) {
+        const t = trees[i];
+        if (t.cut) continue;
+        if (py < t.baseY - 2.0 || py > t.topY + 2.5) continue;
+        const dx = px - t.x;
+        if (Math.abs(dx) > t.hitRadius) continue;
+        const dz = pz - t.z;
+        if (Math.abs(dz) > t.hitRadius) continue;
+        if (dx * dx + dz * dz < t.hitRadius * t.hitRadius) {
+          cutTree(t, py);
         }
       }
     }
@@ -7669,6 +7995,7 @@ window.startGame();
 
     function resetFlightState() {
       clearCrashDebris();
+      clearFallenTopples();
       clearCrashExplosion();
       clearSplashes();
       clearShockwaves();
@@ -7682,6 +8009,7 @@ window.startGame();
         ap.mesh.visible = true;
       }
       restoreStreetLights();
+      restoreTrees();
       restoreCars();
       stopEngineFire();
       restoreWingMeshes();
@@ -8789,6 +9117,7 @@ window.startGame();
 
         checkAICollision();
         checkStreetLightCollision();
+        checkTreeCollision();
         checkCarCollision();
 
         // High-altitude wingtip condensation contrails
@@ -9075,6 +9404,7 @@ window.startGame();
         crashState.timer += dt;
         if (crashState.sinking) updateSinkingPlane(dt);
         updateCrashDebris(dt);
+        updateFallingTopples(dt);
         updateCrashExplosion(dt);
         updateSplashes(dt);
         updateShockwaves(dt);
@@ -9087,6 +9417,8 @@ window.startGame();
           setFlightControlsVisible(false);
         }
       } else {
+        if (crashDebris.length) updateCrashDebris(dt);
+        if (fallenTopples.length) updateFallingTopples(dt);
         if (crashExplosionBursts.length || activeSiteFires.length || explosionLight.intensity > 0.01) updateCrashExplosion(dt);
         if (splashBursts.length) updateSplashes(dt);
         if (shockwaves.length) updateShockwaves(dt);
@@ -9372,6 +9704,8 @@ window.startGame();
           terminalEmit: Number(terminalGlassMat.emissiveIntensity.toFixed(2)),
           fxBursts: crashExplosionBursts.length,
           cutStreetLights: streetLights.filter((s) => s.cut).length,
+          cutTrees: trees.filter((t) => t.cut).length,
+          fallenTopples: fallenTopples.length,
           destroyedCars: cars.filter((c) => c.destroyed).length
         };
       },
@@ -9382,6 +9716,38 @@ window.startGame();
       sampleStreetLight(index = 0) {
         const s = streetLights[((index % streetLights.length) + streetLights.length) % streetLights.length];
         return s ? { x: s.x, z: s.z, height: s.height, cut: s.cut, cutHeight: s.cutHeight } : null;
+      },
+      sampleTree(index = 0) {
+        if (!trees.length) return null;
+        const t = trees[((index % trees.length) + trees.length) % trees.length];
+        return t ? { x: t.x, baseY: t.baseY, z: t.z, trunkH: t.trunkH, topY: t.topY, kind: t.kind, hitRadius: t.hitRadius, cut: t.cut, cutHeight: t.cutHeight } : null;
+      },
+      nearestTree(kind = null) {
+        let best = null;
+        let bestD2 = Infinity;
+        for (let i = 0; i < trees.length; i++) {
+          const t = trees[i];
+          if (t.cut || (kind && t.kind !== kind)) continue;
+          const dx = t.x - planeGroup.position.x;
+          const dz = t.z - planeGroup.position.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            best = t;
+          }
+        }
+        return best ? { x: best.x, baseY: best.baseY, z: best.z, trunkH: best.trunkH, topY: best.topY, kind: best.kind, hitRadius: best.hitRadius, cut: best.cut, cutHeight: best.cutHeight } : null;
+      },
+      fallenToppleList() {
+        return fallenTopples.map((item) => ({
+          x: +item.mesh.position.x.toFixed(2),
+          y: +item.mesh.position.y.toFixed(2),
+          z: +item.mesh.position.z.toFixed(2),
+          tiltAngle: +item.tiltAngle.toFixed(3),
+          targetTilt: +item.targetTilt.toFixed(3),
+          settledTilt: item.settledTilt,
+          settledPos: item.settledPos
+        }));
       },
       cameraMode() {
         return CAMERA_MODES[cameraModeIndex].key;

@@ -1536,7 +1536,7 @@ root.add(new THREE.Mesh(cockpitGlassGeo, windowMat));
       { key: 'ana', name: '全日空', shortName: '全日空', code: 'NH', engName: 'ANA', logoUrl: 'assets/logos/ana.svg', tailCrop: [0.68, 1.0], bodyCrop: [0.0, 1.0], tailBg: '#003c8f', primary: '#003c8f', secondary: '#26a0e6', belly: '#f5f8fc', body: '#ffffff', engineColor: '#003c8f', tailPattern: 'triton', swatch: 'linear-gradient(135deg,#003c8f 55%,#26a0e6)' },
       { key: 'singapore', name: '新加坡航空', shortName: '新加坡航空', code: 'SQ', engName: 'SINGAPORE AIRLINES', logoUrl: 'assets/logos/singapore.svg', tailCrop: [0.66, 1.0], bodyCrop: [0.0, 0.65], tailBg: '#122458', primary: '#122458', secondary: '#df9e2c', belly: '#f7f4ec', body: '#fdfbf6', engineColor: '#122458', tailPattern: 'silverbird', swatch: 'linear-gradient(135deg,#122458 60%,#df9e2c)' },
       { key: 'delta', name: '达美航空', shortName: '达美航空', code: 'DL', engName: 'DELTA', logoUrl: 'assets/logos/delta.svg', tailCrop: [0.0, 0.16], bodyCrop: [0.0, 1.0], tailBg: '#0b2149', primary: '#0b2149', secondary: '#cb1c33', belly: '#0b2149', body: '#fafbfd', engineColor: '#0b2149', tailPattern: 'widget', swatch: 'linear-gradient(135deg,#0b2149 56%,#cb1c33)' },
-      { key: 'united', name: '联合航空', shortName: '联合航空', code: 'UA', engName: 'UNITED', logoUrl: 'assets/logos/united.svg', tailCrop: [0.75, 0.96], bodyCrop: [0.0, 1.0], tailBg: '#0f2d68', primary: '#0f2d68', secondary: '#2774c8', belly: '#2774c8', body: '#f8fafe', engineColor: '#2774c8', tailPattern: 'globe', swatch: 'linear-gradient(135deg,#0f2d68 52%,#2774c8)' },
+      { key: 'united', name: '联合航空', shortName: '联合航空', code: 'UA', engName: 'UNITED', logoUrl: 'assets/logos/united.svg', tailCrop: [0.0, 1.0], bodyCrop: [0.0, 1.0], tailBg: '#ffffff', primary: '#e6252a', secondary: '#f58220', belly: '#c6ced8', body: '#fcfdfe', engineColor: '#f4f6f9', tailPattern: 'tulip', swatch: 'linear-gradient(135deg,#e6252a 35%,#f58220 66%,#1175c0)' },
       { key: 'korean', name: '大韩航空', shortName: '大韩航空', code: 'KE', engName: 'KOREAN AIR', logoUrl: 'assets/logos/korean.svg', tailCrop: [0.088, 0.186], bodyCrop: [0.0, 1.0], tailBg: '#2ca5de', primary: '#2ca5de', secondary: '#d62839', belly: '#cfd7e0', body: '#2ca5de', engineColor: '#2ca5de', tailPattern: 'taeguk', swatch: 'linear-gradient(135deg,#2ca5de 64%,#d62839)' }
     ];
 
@@ -2314,9 +2314,26 @@ function loadPlaneTemplate(config, onProgress) {
       } else if (p === 'taeguk') {
         bctx.fillStyle = '#12468f';
         bctx.fillRect(0, bh - 16, bw, 12);
+      } else if (p === 'tulip') {
+        // DC-8 classic United Airlines triple rainbow cheatline (red, orange, blue)
+        bctx.fillStyle = '#e6252a';
+        bctx.fillRect(0, bh - 40, bw, 11);
+        bctx.fillStyle = '#f58220';
+        bctx.fillRect(0, bh - 27, bw, 11);
+        bctx.fillStyle = '#1175c0';
+        bctx.fillRect(0, bh - 14, bw, 11);
       }
 
-      if (svgImg) {
+      if (p === 'tulip') {
+        if (svgImg) {
+          drawCroppedSvgAspect(bctx, svgImg, [0, 1], bw * 0.23, bh * 0.40, bw * 0.22, bh * 0.62, null);
+        }
+        bctx.fillStyle = '#e6252a';
+        bctx.font = '900 92px "Arial Black", "Helvetica Neue", Arial, sans-serif';
+        bctx.textAlign = 'left';
+        bctx.textBaseline = 'middle';
+        bctx.fillText('UNITED', bw * 0.36, bh * 0.42);
+      } else if (svgImg) {
         const crop = airline.bodyCrop || [0, 1];
         const tint = p === 'taeguk' ? '#ffffff' : null;
         const bodyY = p === 'uae' ? bh * 0.42 : bh * 0.43;
@@ -2390,8 +2407,20 @@ function loadPlaneTemplate(config, onProgress) {
         tctx.arc(tw * 0.52, th * 0.52, tw * 0.24, 0, Math.PI * 2);
         tctx.fill();
         drawCroppedSvgAspect(tctx, svgImg, airline.tailCrop, tw * 0.52, th * 0.52, tw * 0.44, th * 0.44, null);
+      } else if (p === 'tulip') {
+        tctx.fillStyle = '#ffffff';
+        tctx.fillRect(0, 0, tw, th);
+        tctx.fillStyle = '#e6252a';
+        tctx.fillRect(0, th * 0.86, tw, th * 0.045);
+        tctx.fillStyle = '#f58220';
+        tctx.fillRect(0, th * 0.905, tw, th * 0.045);
+        tctx.fillStyle = '#1175c0';
+        tctx.fillRect(0, th * 0.95, tw, th * 0.05);
+        if (svgImg) {
+          drawCroppedSvgAspect(tctx, svgImg, [0, 1], tw * 0.52, th * 0.48, tw * 0.68, th * 0.54, null);
+        }
       } else if (svgImg && airline.tailCrop) {
-        const emblemTint = p === 'crane' ? '#ffffff' : (p === 'cloud' ? '#f6c33b' : (p === 'globe' ? '#ffffff' : null));
+        const emblemTint = p === 'crane' ? '#ffffff' : (p === 'cloud' ? '#f6c33b' : null);
         if (p === 'kapok') {
           drawCroppedSvgAspect(tctx, svgImg, airline.tailCrop, tw * 0.50, th * 0.50, tw * 0.72, th * 0.72, null);
         } else {
@@ -2520,7 +2549,7 @@ function loadPlaneTemplate(config, onProgress) {
 
     function rebuildAirlineDecals(airline) {
       clearAirlineDecals();
-      if (!airline || airline.key === 'original' || !planeVisual) return;
+      if (!airline || airline.key === 'original' || (airline.key === 'united' && activePlaneKey === 'dc8') || !planeVisual) return;
 
       planeVisual.updateMatrixWorld(true);
       const pvMat = planeVisual.matrixWorld;
@@ -2717,9 +2746,11 @@ function loadPlaneTemplate(config, onProgress) {
       selectedAirlineKey = airline.key;
       updateAirlinePickerUI();
 
+      const useOriginalFactory = airline.key === 'original' || (airline.key === 'united' && activePlaneKey === 'dc8');
+
       for (let i = 0; i < modelLiveryEntries.length; i++) {
         const entry = modelLiveryEntries[i];
-        if (airline.key === 'original') {
+        if (useOriginalFactory) {
           entry.mat.color.copy(entry.origColor);
           if (entry.mat.map !== entry.origMap) {
             entry.mat.map = entry.origMap;

@@ -41,12 +41,13 @@ python3 -m http.server 8080
 
 ## ✨ 核心特性
 
-### 飞机选择
-- **A380** - 默认机型，真实 3D 客机模型
-- **An-225 梦想号** - 六发双垂尾货运巨机
-- **B747-8** - 经典四发宽体客机，双层驼背造型（程序化建模导出的真实 3D 模型）
-- **A330-300** - 优雅双发宽体客机（程序化建模导出的真实 3D 模型）
-- 所有机型按真实尺寸比例缩放（长度/翼展相对一致）
+### 飞机选择（空客 + 波音 + 麦道全系 27 款真实 3D 模型）
+- **空客 Airbus（11 款）**：`A220-300`、`A300-600`、`A310`、`A318`、`A319`、`A320neo`、`A321`、`A330-300`、`A340-600`、`A350-900`、`A380-800`
+- **波音 Boeing（9 款）**：`B707`、`B717 (MD-95)`、`B727`、`B737`、`B747`、`B757-200`、`B767-300`、`B777-300ER`、`B787-9 梦想客机`
+- **麦道 McDonnell Douglas（6 款）**：`MD-11`、`DC-10`、`MD-90`、`MD-82`、`DC-9`、`DC-8`
+- **巨型运输机（1 款）**：`An-225 梦想号`
+- 所有机型按真实尺寸比例缩放（长度/翼展相对一致），支持按品牌分组筛选
+- 客机模型来源（开源 / CC BY 4.0）：[FlightAirMap-3dmodels](https://github.com/Ysurac/FlightAirMap-3dmodels)、[amvlab/aircraft-models](https://github.com/amvlab/aircraft-models)、以及 Sketchfab 社区开源作者（`1883`、`gregoirebonnin`、`MHMH`、`jratanatharathorn`、`mudkipz321` 等，CC BY 4.0）
 
 ### 场景元素
 - 🏙️ 海边城市与 CBD 高楼群
@@ -78,7 +79,6 @@ python3 -m http.server 8080
 weiweigame/
 ├── index.html          # 游戏主文件（HTML + CSS + JS）
 ├── server.py           # Python HTTP 服务器（带 CORS）
-├── build_models.js     # B747-8 / A330-300 GLB 模型生成脚本（Node + three.js）
 ├── lib/
 │   ├── three.min.js    # Three.js 核心库
 │   └── GLTFLoader.js   # GLTF 模型加载器

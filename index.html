@@ -114,11 +114,11 @@
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 10px;
       width: min(94vw, 940px);
-      max-height: 33vh;
+      max-height: 27vh;
       overflow-y: auto;
       padding: 6px 4px;
-      margin-top: 8px;
-      margin-bottom: 6px;
+      margin-top: 6px;
+      margin-bottom: 4px;
     }
 
     .airline-section {
@@ -131,7 +131,7 @@
       font-size: 12.5px;
       font-weight: 700;
       opacity: 0.92;
-      margin-bottom: 5px;
+      margin-bottom: 4px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -141,9 +141,49 @@
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
-      max-height: 82px;
+      max-height: 76px;
       overflow-y: auto;
       padding: 2px 0;
+    }
+
+    .airport-row {
+      width: min(94vw, 940px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 4px 0;
+    }
+
+    .airport-picker {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .airport-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.34);
+      border-radius: 999px;
+      padding: 6px 13px;
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.12);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.14s ease, background 0.14s ease;
+    }
+
+    .airport-chip.active {
+      border-color: rgba(255, 241, 160, 0.96);
+      background: rgba(255, 232, 137, 0.28);
+      color: #fffbe0;
+      box-shadow: 0 0 0 1px rgba(255, 241, 160, 0.25);
     }
 
     .airline-chip {
@@ -690,8 +730,13 @@
       </div>
       <div class="airline-picker" id="airline-picker"></div>
     </div>
-    <p style="font-size: 14px; opacity: 0.92; margin: 4px 0;">左边油门加速，右边摇杆控制方向</p>
-    <button id="start-env-btn" type="button" class="env-trigger-btn">☀️ 晴天 · 13:00（调整天气/时间）</button>
+    <div class="airport-row">
+      <div class="airport-picker" id="airport-picker">
+        <button class="airport-chip active" type="button" data-airport-choice="0" aria-pressed="true">🛫 1号主机场（海滨国际）</button>
+        <button class="airport-chip" type="button" data-airport-choice="1" aria-pressed="false">🛬 2号机场（城市后方）</button>
+      </div>
+      <button id="start-env-btn" type="button" class="env-trigger-btn">☀️ 晴天 · 13:00（调整天气/时间）</button>
+    </div>
     <button id="start-btn" type="button">开始飞行</button>
   </div>
 
@@ -788,10 +833,12 @@ console.error('[PlaneGame] Global error:', e.error);
     const brandTabsEl = document.getElementById('brand-tabs');
     const planePickerEl = document.getElementById('plane-picker');
     const airlinePickerEl = document.getElementById('airline-picker');
+    const airportPickerEl = document.getElementById('airport-picker');
     const selectedAirlineLabelEl = document.getElementById('selected-airline-label');
     const planeHudEl = document.getElementById('plane-hud');
     let planeOptionEls = [];
     let airlineOptionEls = [];
+    const airportOptionEls = airportPickerEl ? Array.from(airportPickerEl.querySelectorAll('[data-airport-choice]')) : [];
     const joy = document.getElementById('joy');
     const stick = document.getElementById('stick');
     const throttle = document.getElementById('throttle');
@@ -2981,9 +3028,52 @@ if (!THREE.GLTFLoader) {
     // Two airfields share the map: the main coastal international airport at origin
     // and a full regional airport right behind the CBD city with its own runway, apron, terminal, tower, hangars and approach lights.
     const airports = [
-      { x: 0, z: 0, length: runwayLength, width: runwayWidth },
-      { x: 1000, z: -23200, length: 5600, width: 120 }
+      { key: 'main', name: '1号主机场（海滨国际）', x: 0, z: 0, length: runwayLength, width: runwayWidth, startYaw: 0 },
+      { key: 'north', name: '2号机场（城市后方）', x: 1000, z: -23200, length: 5600, width: 120, startYaw: Math.PI }
     ];
+    let selectedAirportIndex = 0;
+
+    function getSelectedAirport() {
+      return airports[selectedAirportIndex] || airports[0];
+    }
+
+    function getAirportSpawnPose(ap = getSelectedAirport()) {
+      const fwdZ = ap.startYaw ? 1 : -1;
+      const spawnZ = ap.z - fwdZ * (ap.length * 0.44);
+      return { x: ap.x, y: 6, z: spawnZ, yaw: ap.startYaw || 0 };
+    }
+
+    function syncCameraToPlaneSpawn() {
+      const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+      camera.position.copy(planeGroup.position).addScaledVector(forward, -38).add(new THREE.Vector3(0, 12, 0));
+      camera.lookAt(planeGroup.position.clone().add(new THREE.Vector3(0, 2, 0)));
+    }
+
+    function selectDepartureAirport(index) {
+      const nextIdx = Math.max(0, Math.min(airports.length - 1, Number(index) || 0));
+      selectedAirportIndex = nextIdx;
+      for (const el of airportOptionEls) {
+        const active = Number(el.dataset.airportChoice) === selectedAirportIndex;
+        el.classList.toggle('active', active);
+        el.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+      const ap = getSelectedAirport();
+      if (!gameStarted && !crashState.active) {
+        const spawn = getAirportSpawnPose(ap);
+        planeGroup.position.set(spawn.x, spawn.y, spawn.z);
+        yaw = spawn.yaw;
+        pitch = 0;
+        roll = 0;
+        planeGroup.rotation.set(0, yaw, 0);
+        syncCameraToPlaneSpawn();
+        if (startTipEl) {
+          const pCfg = planeConfigs[selectedPlaneKey];
+          const aCfg = airlineConfigs[selectedAirlineKey] || airlineConfigs.original;
+          startTipEl.textContent = `${pCfg.displayName} (${aCfg.name}) · ${ap.name} 已就绪，点开始飞行！`;
+        }
+      }
+      return { airportIndex: selectedAirportIndex, airportKey: ap.key, airportName: ap.name, spawn: getAirportSpawnPose(ap) };
+    }
 
     function airportFootprintFactor(x, z) {
       let factor = Infinity;
@@ -3758,11 +3848,15 @@ if (!THREE.GLTFLoader) {
     const mountainBounds = [];
     for (let i = 0; i < mountainCount; i++) {
       const x = -33000 + i * 1650 + (Math.random() - 0.5) * 2400;
-      const inSecondAirportCorridor = Math.abs(x - 1000) < 6200;
-      const z = (inSecondAirportCorridor ? -33500 : -28000) - Math.random() * 9000;
       const height = 1800 + Math.random() * 3800;
       const width = 4600 + Math.random() * 4800;
       const depth = width * (0.85 + Math.random() * 0.35);
+      const maxR = Math.max(width, depth) * 1.15;
+      let z = -28500 - Math.random() * 9000;
+      const ap2 = airports[1];
+      if (ap2 && Math.abs(x - ap2.x) < maxR + 900) {
+        z = Math.min(z, ap2.z - ap2.length * 0.5 - 1200 - maxR);
+      }
       const rotationY = Math.random() * Math.PI * 2;
       mountainBounds.push({
         x,
@@ -3965,7 +4059,9 @@ if (!THREE.GLTFLoader) {
     }
 
     // Spawn plane at runway threshold, pointing along runway toward -Z
-    planeGroup.position.set(0, 6, runwayLength * 0.44);
+    const initSpawn = getAirportSpawnPose();
+    planeGroup.position.set(initSpawn.x, initSpawn.y, initSpawn.z);
+    planeGroup.rotation.set(0, initSpawn.yaw, 0);
 
     // ===== Connected City Road Network =====
     function makeRoadTexture() {
@@ -6387,6 +6483,13 @@ window.startGame();
           applyAirlineLivery(nextAirline);
         });
       }
+      if (airportPickerEl) {
+        airportPickerEl.addEventListener('click', (event) => {
+          const chipEl = event.target.closest('[data-airport-choice]');
+          if (!chipEl) return;
+          selectDepartureAirport(Number(chipEl.dataset.airportChoice));
+        });
+      }
       if (startBtnEl) {
         startBtnEl.onclick = triggerStart;
         startBtnEl.addEventListener('pointerup', triggerStart, { passive: false, capture: true });
@@ -7469,13 +7572,15 @@ window.startGame();
       crashFx.shake = 0;
 
       planeVisual.visible = true;
-      planeGroup.position.set(0, 6, runwayLength * 0.44);
-      planeGroup.rotation.set(0, 0, 0);
+      const spawn = getAirportSpawnPose();
+      planeGroup.position.set(spawn.x, spawn.y, spawn.z);
+      planeGroup.rotation.set(0, spawn.yaw, 0);
 
       speed = 0;
       pitch = 0;
       roll = 0;
-      yaw = 0;
+      yaw = spawn.yaw;
+      syncCameraToPlaneSpawn();
       verticalSpeed = 0;
       targetThrottle = 0;
       throttleInput = 0;
@@ -8017,6 +8122,7 @@ window.startGame();
     }
 
     function findMountainImpact(position) {
+      if (isInsideAirport(position.x, position.z, 260)) return null;
       const clearance = gearState.deploy >= 0.45 ? 3.8 : 1.1;
       for (let i = 0; i < mountainBounds.length; i++) {
         const mountain = mountainBounds[i];
@@ -8900,6 +9006,8 @@ window.startGame();
           joyTargetY: Number(joyTargetY.toFixed(2))
         },
         landingState,
+        airportIndex: selectedAirportIndex,
+        airportName: getSelectedAirport().name,
         onRunway: isOverRunway(planeGroup.position.x, planeGroup.position.z),
         airborne,
         gear: {
@@ -9016,7 +9124,10 @@ window.startGame();
         return planeLoading;
       },
       airports() {
-        return airports.map((a) => ({ x: a.x, z: a.z, length: a.length, width: a.width }));
+        return airports.map((a) => ({ x: a.x, z: a.z, length: a.length, width: a.width, key: a.key, name: a.name }));
+      },
+      selectAirport(index) {
+        return selectDepartureAirport(index);
       },
       envEffects() {
         return {
